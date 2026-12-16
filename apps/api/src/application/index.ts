@@ -1,6 +1,5 @@
-/**
- * Application layer entry point.
- * Phase 2 will populate hexagonal use cases for:
- * auth, catalogs, profiles, gigs, and applications.
- */
-export {};
+export { AuthService } from './auth/auth.service.js';
+export { CatalogsService } from './catalogs/catalogs.service.js';
+export { ProfilesService } from './profiles/profiles.service.js';
+export { GigsService } from './gigs/gigs.service.js';
+export { ApplicationsService } from './applications/applications.service.js';

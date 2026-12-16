@@ -8,6 +8,7 @@ async function start(): Promise<void> {
   const dbHandle = createDatabase(env.DATABASE_URL);
   const app = await buildApp({
     env,
+    db: dbHandle.db,
     checkDbHealth: dbHandle.checkHealth,
   });
 
