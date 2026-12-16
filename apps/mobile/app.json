@@ -5,8 +5,8 @@
     "version": "0.1.0",
     "scheme": "hueso",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#14100E",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#11100F",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "mx.hueso.app"
@@ -14,7 +14,7 @@
     "android": {
       "package": "mx.hueso.app",
       "adaptiveIcon": {
-        "backgroundColor": "#14100E"
+        "backgroundColor": "#11100F"
       }
     },
     "web": {

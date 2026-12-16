@@ -141,7 +141,7 @@ export async function seedCatalogs(db: AppDatabase): Promise<SeedSummary> {
 
 async function main(): Promise<void> {
   const env = loadEnv();
-  const handle = createDatabase(env.DATABASE_URL);
+  const handle = createDatabase(env.DATABASE_URL, { ssl: env.DATABASE_SSL });
   try {
     const summary = await seedCatalogs(handle.db);
     console.info('Hueso catalog seed complete:', summary);

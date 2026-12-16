@@ -5,7 +5,7 @@ import { buildApp } from './presentation/app.js';
 
 async function start(): Promise<void> {
   const env = loadEnv();
-  const dbHandle = createDatabase(env.DATABASE_URL);
+  const dbHandle = createDatabase(env.DATABASE_URL, { ssl: env.DATABASE_SSL });
   const app = await buildApp({
     env,
     db: dbHandle.db,

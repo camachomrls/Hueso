@@ -93,3 +93,19 @@ pnpm export:web
    eas build --platform android --profile preview
    ```
 4. Download and share the generated `.apk` link with pilot musicians.
+
+---
+
+## Production Deployment
+
+### 1. Backend API + PostgreSQL (`render.yaml` / Docker)
+
+- **Render Blueprint:** Connect this repository in Render using `render.yaml`. Render builds `apps/api/Dockerfile`, provisions `hueso-db`, runs `node apps/api/dist/infrastructure/database/migrate.js && node apps/api/dist/infrastructure/database/seed/run-seed.js` as a `preDeployCommand`, and monitors `/health`.
+- **Docker / Railway / Fly.io:** Build from the repository root with `docker build -f apps/api/Dockerfile -t hueso-api .`, set `NODE_ENV=production`, `DATABASE_URL`, `DATABASE_SSL=true` (when using managed cloud Postgres), `JWT_ACCESS_SECRET` (32+ random characters), and `CORS_ORIGIN` (comma-separated frontend URLs), then run `pnpm --filter @hueso/api db:migrate:prod` and `pnpm --filter @hueso/api db:seed:prod`.
+
+### 2. Web Client (`apps/mobile/vercel.json`)
+
+1. Import the repository in **Vercel** and set the **Root Directory** to `apps/mobile`.
+2. Add environment variable `EXPO_PUBLIC_API_URL` pointing to your deployed HTTPS API origin (e.g. `https://hueso-api.onrender.com`).
+3. Deploy — `apps/mobile/vercel.json` builds `@hueso/shared` + Expo Web (`dist/`) and configures SPA rewrites for Expo Router deep links (`/gig/:id`).
+4. Add the resulting Vercel URL to the backend `CORS_ORIGIN` environment variable.

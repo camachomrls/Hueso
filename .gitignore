@@ -1,10 +1,42 @@
-node_modules
-dist
-.env
-.env.local
-.expo
-web-build
-coverage
+# Dependencies
+node_modules/
+
+# Build & bundle artifacts
+dist/
+build/
+.expo/
+.expo-shared/
+web-build/
+coverage/
 *.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+
+# OS & editor artifacts
 .DS_Store
+Thumbs.db
+
+# Native signing & binary outputs
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+*.apk
+*.aab
+*.ipa
+apps/mobile/ios/
+apps/mobile/android/
+
+# Local UI design blueprints (not needed in repository)
 docs/stitch_*

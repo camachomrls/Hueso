@@ -5,12 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "build": "tsc -p tsconfig.build.json && node -e \"require('node:fs').copyFileSync('src/infrastructure/database/seed/inegi-municipalities.json','dist/infrastructure/database/seed/inegi-municipalities.json')\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "tsx src/infrastructure/database/seed/run-seed.ts"
+    "db:migrate:prod": "node dist/infrastructure/database/migrate.js",
+    "db:seed": "tsx src/infrastructure/database/seed/run-seed.ts",
+    "db:seed:prod": "node dist/infrastructure/database/seed/run-seed.js"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",

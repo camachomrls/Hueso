@@ -12,9 +12,14 @@ export interface DatabaseHandle {
   close: () => Promise<void>;
 }
 
-export function createDatabase(databaseUrl: string): DatabaseHandle {
+export interface DatabaseOptions {
+  ssl?: boolean;
+}
+
+export function createDatabase(databaseUrl: string, options?: DatabaseOptions): DatabaseHandle {
   const pool = new Pool({
     connectionString: databaseUrl,
+    ssl: options?.ssl ? { rejectUnauthorized: false } : undefined,
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,

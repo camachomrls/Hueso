@@ -2,8 +2,12 @@ node_modules
 dist
 apps/api/drizzle
 apps/mobile/.expo
+apps/mobile/dist
 apps/mobile/web-build
 pnpm-lock.yaml
 coverage
 .expo
 *.tsbuildinfo
+docs/stitch_*
+Dockerfile
+.dockerignore

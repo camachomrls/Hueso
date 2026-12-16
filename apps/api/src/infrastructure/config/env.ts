@@ -6,6 +6,10 @@ const envSchema = z
     HOST: z.string().default('0.0.0.0'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     DATABASE_URL: z.string().min(1).default('postgresql://postgres:postgres@localhost:5432/hueso'),
+    DATABASE_SSL: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     TEST_DATABASE_URL: z.string().min(1).optional(),
     JWT_ACCESS_SECRET: z.string().min(16).default('dev-only-change-before-production-secret'),
     JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
