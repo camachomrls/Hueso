@@ -2,7 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, radii, spacing, typography } from '../../theme/tokens';
+import { useTheme } from '../../theme/theme-context';
+import { radii, spacing, typography } from '../../theme/tokens';
 import { Button } from './Button';
 
 interface WhatsappRequiredBannerProps {
@@ -11,6 +12,7 @@ interface WhatsappRequiredBannerProps {
 
 export function WhatsappRequiredBanner({ context = 'publish' }: WhatsappRequiredBannerProps) {
   const router = useRouter();
+  const { colors } = useTheme();
 
   const copy =
     context === 'publish'
@@ -18,12 +20,20 @@ export function WhatsappRequiredBanner({ context = 'publish' }: WhatsappRequired
       : 'Necesitas registrar tu número de WhatsApp en tu perfil antes de postularte. Tu número solo se comparte si te aceptan.';
 
   return (
-    <View style={styles.banner}>
+    <View
+      style={[
+        styles.banner,
+        {
+          backgroundColor: colors.infoBg,
+          borderColor: colors.infoBorder,
+        },
+      ]}
+    >
       <View style={styles.headerRow}>
-        <Ionicons name="logo-whatsapp" size={20} color={colors.accentHover} />
-        <Text style={styles.title}>Falta tu número de WhatsApp</Text>
+        <Ionicons name="logo-whatsapp" size={20} color={colors.accent} />
+        <Text style={[styles.title, { color: colors.infoText }]}>Falta tu número de WhatsApp</Text>
       </View>
-      <Text style={styles.copy}>{copy}</Text>
+      <Text style={[styles.copy, { color: colors.textSecondary }]}>{copy}</Text>
       <Button
         title="Ir a mi perfil para agregarlo"
         variant="secondary"
@@ -36,10 +46,8 @@ export function WhatsappRequiredBanner({ context = 'publish' }: WhatsappRequired
 
 const styles = StyleSheet.create({
   banner: {
-    backgroundColor: colors.infoBg,
     borderWidth: 1,
-    borderColor: colors.infoBorder,
-    borderRadius: radii.lg,
+    borderRadius: radii.card,
     padding: spacing.lg,
     gap: spacing.sm,
   },
@@ -50,10 +58,8 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.h3,
-    color: colors.infoText,
   },
   copy: {
     ...typography.caption,
-    color: colors.textSecondary,
   },
 });

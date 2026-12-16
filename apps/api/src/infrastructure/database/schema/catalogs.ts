@@ -4,6 +4,7 @@ import {
   integer,
   pgTable,
   serial,
+  text,
   uniqueIndex,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -26,6 +27,7 @@ export const municipalities = pgTable(
       .references(() => states.id, { onDelete: 'restrict' }),
     name: varchar('name', { length: 140 }).notNull(),
     slug: varchar('slug', { length: 160 }).notNull(),
+    searchAliases: text('search_aliases'),
     isPriority: boolean('is_priority').notNull().default(false),
   },
   (t) => [

@@ -15,6 +15,7 @@ export const municipalitySchema = z.object({
   stateId: z.number().int().positive(),
   name: z.string(),
   slug: z.string(),
+  searchAliases: z.string().nullable().optional(),
   isPriority: z.boolean(),
 });
 export type MunicipalityDto = z.infer<typeof municipalitySchema>;
@@ -39,6 +40,7 @@ export type GenreDto = z.infer<typeof genreSchema>;
 export const locationsQuerySchema = z.object({
   stateId: z.coerce.number().int().positive().optional(),
   search: z.string().trim().max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(3000).optional(),
 });
 export type LocationsQuery = z.infer<typeof locationsQuerySchema>;
 

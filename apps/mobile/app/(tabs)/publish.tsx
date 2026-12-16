@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import {
   createGigRequestSchema,
   DRESS_CODES,
@@ -6,7 +7,7 @@ import {
   type DressCode,
 } from '@hueso/shared';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -17,6 +18,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { LocationPickerModal } from '../../src/components/LocationPickerModal';
 import { Badge } from '../../src/components/ui/Badge';
 import { Button } from '../../src/components/ui/Button';
 import { Card } from '../../src/components/ui/Card';
@@ -26,19 +28,29 @@ import { ScreenContainer } from '../../src/components/ui/ScreenContainer';
 import { WhatsappRequiredBanner } from '../../src/components/ui/WhatsappRequiredBanner';
 import { ApiClientError } from '../../src/lib/api-client';
 import { useAuth } from '../../src/lib/auth-context';
-import { getTodayIsoDate, getTomorrowIsoDate } from '../../src/lib/format';
-import { useCatalogBootstrapQuery, useCreateGigMutation } from '../../src/lib/query-hooks';
-import { colors, radii, spacing, typography } from '../../src/theme/tokens';
+import { formatMunicipalityShort, getTodayIsoDate, getTomorrowIsoDate } from '../../src/lib/format';
+import {
+  useCatalogBootstrapQuery,
+  useCreateGigMutation,
+  useMyProfileQuery,
+} from '../../src/lib/query-hooks';
+import { useTheme } from '../../src/theme/theme-context';
+import { contentWidths, radii, spacing, tabularNums, typography } from '../../src/theme/tokens';
 
 export default function PublishGigScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { colors } = useTheme();
   const { data: catalogs } = useCatalogBootstrapQuery();
+  const { data: myProfile } = useMyProfileQuery();
   const createGigMutation = useCreateGigMutation();
 
   const [title, setTitle] = useState('');
   const [selectedStateId, setSelectedStateId] = useState<number | undefined>(undefined);
   const [municipalityId, setMunicipalityId] = useState<number | undefined>(undefined);
+  const [locationLabel, setLocationLabel] = useState('');
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
+
   const [zoneDetail, setZoneDetail] = useState('');
   const [eventDate, setEventDate] = useState(getTomorrowIsoDate());
   const [startTime, setStartTime] = useState('20:00');
@@ -58,25 +70,30 @@ export default function PublishGigScreen() {
   const [showWhatsappGate, setShowWhatsappGate] = useState(false);
 
   useEffect(() => {
-    if (!catalogs || selectedStateId !== undefined) {
+    if (!catalogs || municipalityId !== undefined) {
       return;
     }
-    const defaultState = catalogs.states[0];
+    if (myProfile?.location) {
+      setSelectedStateId(myProfile.location.state.id);
+      setMunicipalityId(myProfile.location.municipality.id);
+      setLocationLabel(
+        formatMunicipalityShort(
+          myProfile.location.municipality.name,
+          myProfile.location.state.code,
+        ),
+      );
+      return;
+    }
+    const defaultState = catalogs.states.find((s) => s.code === 'CHP') ?? catalogs.states[0];
     if (defaultState) {
       setSelectedStateId(defaultState.id);
       const firstMuni = catalogs.municipalities.find((m) => m.stateId === defaultState.id);
       if (firstMuni) {
         setMunicipalityId(firstMuni.id);
+        setLocationLabel(formatMunicipalityShort(firstMuni.name, defaultState.code));
       }
     }
-  }, [catalogs, selectedStateId]);
-
-  const stateMunicipalities = useMemo(() => {
-    if (!catalogs || !selectedStateId) {
-      return [];
-    }
-    return catalogs.municipalities.filter((m) => m.stateId === selectedStateId);
-  }, [catalogs, selectedStateId]);
+  }, [catalogs, myProfile, municipalityId]);
 
   const isOvernight =
     /^\d{2}:\d{2}$/.test(startTime) && /^\d{2}:\d{2}$/.test(endTime) && endTime < startTime;
@@ -163,15 +180,15 @@ export default function PublishGigScreen() {
   };
 
   return (
-    <ScreenContainer>
+    <ScreenContainer maxWidth={contentWidths.detail}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
-            <Text style={styles.title}>Publicar un hueso</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>Publicar un hueso</Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               Encuentra suplentes o refuerzos disponibles en tu zona.
             </Text>
           </View>
@@ -181,13 +198,20 @@ export default function PublishGigScreen() {
           ) : null}
 
           {errorMsg ? (
-            <View style={styles.errorBanner}>
-              <Text style={styles.errorBannerText}>{errorMsg}</Text>
+            <View
+              style={[
+                styles.errorBanner,
+                { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+              ]}
+            >
+              <Text style={[styles.errorBannerText, { color: colors.dangerText }]}>{errorMsg}</Text>
             </View>
           ) : null}
 
           <Card style={styles.section}>
-            <Text style={styles.sectionTitle}>1. Datos del evento</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              1. Datos del evento
+            </Text>
             <Input
               label="Título del hueso"
               placeholder="Ej. Suplencia urgente de trompeta o marimba"
@@ -196,55 +220,57 @@ export default function PublishGigScreen() {
               error={fieldErrors.title}
             />
 
-            <View style={styles.switchRow}>
+            <View
+              style={[
+                styles.switchRow,
+                { backgroundColor: colors.chipBg, borderColor: colors.border },
+              ]}
+            >
               <View style={styles.switchTextCol}>
-                <Text style={styles.label}>Suplencia urgente</Text>
-                <Text style={styles.helper}>Destaca este hueso arriba del feed.</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>
+                  Suplencia urgente
+                </Text>
+                <Text style={[styles.helper, { color: colors.textMuted }]}>
+                  Destaca este hueso arriba del feed.
+                </Text>
               </View>
               <Switch
                 value={isUrgent}
                 onValueChange={setIsUrgent}
-                trackColor={{ false: colors.border, true: colors.urgentBorder }}
-                thumbColor={isUrgent ? colors.urgentText : colors.textSecondary}
+                trackColor={{ false: colors.border, true: colors.urgent }}
+                thumbColor={isUrgent ? '#FFFFFF' : colors.textSecondary}
               />
             </View>
 
             <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Estado</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.horizontalChips}
+              <Text style={[styles.label, { color: colors.textSecondary }]}>
+                Municipio / Ciudad
+              </Text>
+              <Pressable
+                onPress={() => setLocationModalOpen(true)}
+                style={[
+                  styles.locationSelector,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: fieldErrors.municipalityId ? colors.dangerBorder : colors.border,
+                  },
+                ]}
               >
-                {catalogs?.states.map((st) => (
-                  <Chip
-                    key={st.id}
-                    label={st.name}
-                    selected={selectedStateId === st.id}
-                    onPress={() => {
-                      setSelectedStateId(st.id);
-                      const first = catalogs.municipalities.find((m) => m.stateId === st.id);
-                      setMunicipalityId(first?.id);
-                    }}
-                  />
-                ))}
-              </ScrollView>
-            </View>
-
-            <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Municipio / Ciudad</Text>
-              <View style={styles.wrapChips}>
-                {stateMunicipalities.map((muni) => (
-                  <Chip
-                    key={muni.id}
-                    label={muni.name}
-                    selected={municipalityId === muni.id}
-                    onPress={() => setMunicipalityId(muni.id)}
-                  />
-                ))}
-              </View>
+                <Ionicons name="location-outline" size={18} color={colors.accent} />
+                <Text
+                  style={[
+                    styles.locationSelectorText,
+                    { color: locationLabel ? colors.textPrimary : colors.textMuted },
+                  ]}
+                >
+                  {locationLabel || 'Buscar municipio (ej. Coita, Tuxtla, CDMX)...'}
+                </Text>
+                <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+              </Pressable>
               {fieldErrors.municipalityId ? (
-                <Text style={styles.errorText}>{fieldErrors.municipalityId}</Text>
+                <Text style={[styles.errorText, { color: colors.dangerText }]}>
+                  {fieldErrors.municipalityId}
+                </Text>
               ) : null}
             </View>
 
@@ -258,7 +284,9 @@ export default function PublishGigScreen() {
           </Card>
 
           <Card style={styles.section}>
-            <Text style={styles.sectionTitle}>2. Fecha, horario y pago</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              2. Fecha, horario y pago
+            </Text>
 
             <View style={styles.quickDateRow}>
               <Chip
@@ -315,20 +343,28 @@ export default function PublishGigScreen() {
                 containerStyle={styles.flex}
               />
               <View style={styles.stepperCol}>
-                <Text style={styles.label}>Vacantes</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Vacantes</Text>
                 <View style={styles.stepper}>
                   <Pressable
-                    style={styles.stepperBtn}
+                    style={[
+                      styles.stepperBtn,
+                      { backgroundColor: colors.chipBg, borderColor: colors.border },
+                    ]}
                     onPress={() => setSlotsNeeded((n) => Math.max(1, n - 1))}
                   >
-                    <Text style={styles.stepperBtnText}>−</Text>
+                    <Text style={[styles.stepperBtnText, { color: colors.textPrimary }]}>−</Text>
                   </Pressable>
-                  <Text style={styles.stepperVal}>{slotsNeeded}</Text>
+                  <Text style={[styles.stepperVal, tabularNums, { color: colors.textPrimary }]}>
+                    {slotsNeeded}
+                  </Text>
                   <Pressable
-                    style={styles.stepperBtn}
+                    style={[
+                      styles.stepperBtn,
+                      { backgroundColor: colors.chipBg, borderColor: colors.border },
+                    ]}
                     onPress={() => setSlotsNeeded((n) => Math.min(20, n + 1))}
                   >
-                    <Text style={styles.stepperBtnText}>+</Text>
+                    <Text style={[styles.stepperBtnText, { color: colors.textPrimary }]}>+</Text>
                   </Pressable>
                 </View>
               </View>
@@ -336,10 +372,14 @@ export default function PublishGigScreen() {
           </Card>
 
           <Card style={styles.section}>
-            <Text style={styles.sectionTitle}>3. Instrumentos y géneros</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              3. Instrumentos y géneros
+            </Text>
 
             <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Instrumentos requeridos</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>
+                Instrumentos requeridos
+              </Text>
               <View style={styles.wrapChips}>
                 {catalogs?.instruments.map((inst) => (
                   <Chip
@@ -351,13 +391,17 @@ export default function PublishGigScreen() {
                 ))}
               </View>
               {fieldErrors.instrumentIds ? (
-                <Text style={styles.errorText}>{fieldErrors.instrumentIds}</Text>
+                <Text style={[styles.errorText, { color: colors.dangerText }]}>
+                  {fieldErrors.instrumentIds}
+                </Text>
               ) : null}
             </View>
 
             {instrumentIds.length > 1 ? (
               <View style={styles.fieldBlock}>
-                <Text style={styles.label}>Instrumento principal buscado</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>
+                  Instrumento principal buscado
+                </Text>
                 <View style={styles.wrapChips}>
                   {instrumentIds.map((id) => {
                     const inst = catalogs?.instruments.find((i) => i.id === id);
@@ -378,7 +422,7 @@ export default function PublishGigScreen() {
             ) : null}
 
             <View style={styles.fieldBlock}>
-              <Text style={styles.label}>Géneros musicales</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>Géneros musicales</Text>
               <View style={styles.wrapChips}>
                 {catalogs?.genres.map((genre) => (
                   <Chip
@@ -390,13 +434,17 @@ export default function PublishGigScreen() {
                 ))}
               </View>
               {fieldErrors.genreIds ? (
-                <Text style={styles.errorText}>{fieldErrors.genreIds}</Text>
+                <Text style={[styles.errorText, { color: colors.dangerText }]}>
+                  {fieldErrors.genreIds}
+                </Text>
               ) : null}
             </View>
           </Card>
 
           <Card style={styles.section}>
-            <Text style={styles.sectionTitle}>4. Vestimenta y detalles</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              4. Vestimenta y detalles
+            </Text>
 
             <View style={styles.wrapChips}>
               {DRESS_CODES.map((code) => (
@@ -435,6 +483,23 @@ export default function PublishGigScreen() {
           />
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <LocationPickerModal
+        visible={locationModalOpen}
+        onClose={() => setLocationModalOpen(false)}
+        mode="select"
+        title="Ubicación del evento"
+        selectedStateId={selectedStateId}
+        selectedMunicipalityId={municipalityId}
+        defaultStateId={myProfile?.location?.state.id}
+        onSelectLocation={(loc) => {
+          setSelectedStateId(loc.stateId);
+          setMunicipalityId(loc.municipalityId);
+          if (loc.municipalityName && loc.stateCode) {
+            setLocationLabel(formatMunicipalityShort(loc.municipalityName, loc.stateCode));
+          }
+        }}
+      />
     </ScreenContainer>
   );
 }
@@ -451,96 +516,98 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.h1,
-    color: colors.textPrimary,
   },
   subtitle: {
-    ...typography.caption,
-    color: colors.textSecondary,
+    ...typography.body,
   },
   errorBanner: {
-    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: colors.dangerBorder,
     borderRadius: radii.md,
     padding: spacing.md,
   },
   errorBannerText: {
     ...typography.caption,
-    color: colors.dangerText,
   },
   section: {
     gap: spacing.md,
   },
   sectionTitle: {
     ...typography.h3,
-    color: colors.accentHover,
-  },
-  switchRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  switchTextCol: {
-    flex: 1,
   },
   fieldBlock: {
     gap: spacing.xs,
   },
   label: {
     ...typography.captionStrong,
-    color: colors.textSecondary,
   },
   helper: {
     ...typography.caption,
-    color: colors.textMuted,
   },
-  horizontalChips: {
+  errorText: {
+    ...typography.caption,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    padding: spacing.md,
+  },
+  switchTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  locationSelector: {
+    minHeight: 46,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  locationSelectorText: {
+    ...typography.body,
+    flex: 1,
+  },
+  quickDateRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  rowTwo: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  stepperCol: {
     gap: spacing.xs,
+    width: 120,
+  },
+  stepper: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
+  stepperBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperBtnText: {
+    ...typography.h2,
+  },
+  stepperVal: {
+    ...typography.h3,
   },
   wrapChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs,
-  },
-  quickDateRow: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-  },
-  rowTwo: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    alignItems: 'flex-start',
-  },
-  stepperCol: {
-    gap: spacing.xs,
-  },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    height: 46,
-  },
-  stepperBtn: {
-    paddingHorizontal: spacing.md,
-    height: '100%',
-    justifyContent: 'center',
-  },
-  stepperBtnText: {
-    ...typography.h2,
-    color: colors.accentHover,
-  },
-  stepperVal: {
-    ...typography.bodyMedium,
-    color: colors.textPrimary,
-    minWidth: 28,
-    textAlign: 'center',
-  },
-  errorText: {
-    ...typography.caption,
-    color: colors.dangerText,
   },
 });

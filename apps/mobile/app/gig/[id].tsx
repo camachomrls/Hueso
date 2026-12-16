@@ -10,6 +10,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ResponsiveShell } from '../../src/components/layout/ResponsiveShell';
 import { Badge, type BadgeTone } from '../../src/components/ui/Badge';
 import { Button } from '../../src/components/ui/Button';
 import { Card } from '../../src/components/ui/Card';
@@ -24,7 +25,10 @@ import { useAuth } from '../../src/lib/auth-context';
 import {
   formatGigDate,
   formatGigTimeRange,
+  formatMunicipalityShort,
   formatMxn,
+  getInitials,
+  getTodayIsoDate,
   openExternalUrl,
 } from '../../src/lib/format';
 import {
@@ -36,7 +40,8 @@ import {
   useUpdateGigStatusMutation,
   useWithdrawApplicationMutation,
 } from '../../src/lib/query-hooks';
-import { colors, radii, spacing, typography } from '../../src/theme/tokens';
+import { useTheme } from '../../src/theme/theme-context';
+import { contentWidths, radii, spacing, tabularNums, typography } from '../../src/theme/tokens';
 
 function appBadgeTone(status: OrganizerApplicationDto['status']): BadgeTone {
   switch (status) {
@@ -57,6 +62,7 @@ export default function GigDetailScreen() {
   const gigId = typeof id === 'string' ? id : '';
   const router = useRouter();
   const { user } = useAuth();
+  const { colors } = useTheme();
 
   const detailQuery = useGigDetailQuery(gigId);
   const gig = detailQuery.data;
@@ -142,143 +148,265 @@ export default function GigDetailScreen() {
 
   if (detailQuery.isLoading) {
     return (
-      <ScreenContainer>
-        <View style={styles.padding}>
-          <GigCardSkeleton />
-          <GigCardSkeleton />
-        </View>
-      </ScreenContainer>
+      <ResponsiveShell activeTab="index">
+        <ScreenContainer maxWidth={contentWidths.detail}>
+          <View style={styles.padding}>
+            <GigCardSkeleton />
+            <GigCardSkeleton />
+          </View>
+        </ScreenContainer>
+      </ResponsiveShell>
     );
   }
 
   if (!gig) {
     return (
-      <ScreenContainer>
-        <EmptyState
-          icon="alert-circle-outline"
-          title="No encontramos este hueso"
-          description="Es posible que haya sido eliminado o la ruta sea incorrecta."
-          actionLabel="Volver"
-          onAction={() => router.back()}
-        />
-      </ScreenContainer>
+      <ResponsiveShell activeTab="index">
+        <ScreenContainer maxWidth={contentWidths.detail}>
+          <EmptyState
+            icon="alert-circle-outline"
+            title="No encontramos este hueso"
+            description="Es posible que haya sido eliminado o la ruta sea incorrecta."
+            actionLabel="Volver"
+            onAction={() => router.back()}
+          />
+        </ScreenContainer>
+      </ResponsiveShell>
     );
   }
 
   const myApp = gig.viewerContext?.myApplication ?? null;
+  const isToday = gig.eventDate === getTodayIsoDate();
+  const showBottomApplyBar = !isOwner && !myApp && gig.status === 'OPEN';
 
   return (
-    <ScreenContainer>
-      <View style={styles.topBar}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
-          <Text style={styles.backText}>Volver</Text>
-        </Pressable>
-        <Badge
-          label={GIG_STATUS_LABELS[gig.status]}
-          tone={
-            gig.status === 'OPEN'
-              ? 'success'
-              : gig.status === 'FILLED'
-                ? 'accent'
-                : gig.status === 'CANCELLED'
-                  ? 'danger'
-                  : 'neutral'
-          }
-        />
-      </View>
+    <ResponsiveShell activeTab="index">
+      <ScreenContainer maxWidth={contentWidths.detail}>
+        <View style={[styles.topBar, { borderBottomColor: colors.border }]}>
+          <Pressable onPress={() => router.back()} style={styles.backBtn}>
+            <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
+            <Text style={[styles.backText, { color: colors.textPrimary }]}>Volver</Text>
+          </Pressable>
+          <Badge
+            label={GIG_STATUS_LABELS[gig.status]}
+            tone={
+              gig.status === 'OPEN'
+                ? 'success'
+                : gig.status === 'FILLED'
+                  ? 'accent'
+                  : gig.status === 'CANCELLED'
+                    ? 'danger'
+                    : 'neutral'
+            }
+          />
+        </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {showWhatsappGate ? <WhatsappRequiredBanner context="apply" /> : null}
+        <ScrollView contentContainerStyle={styles.scroll}>
+          {showWhatsappGate ? <WhatsappRequiredBanner context="apply" /> : null}
 
-        {actionError ? (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{actionError}</Text>
-          </View>
-        ) : null}
-
-        <Card accentLeft={gig.isUrgent} style={styles.mainCard}>
-          <View style={styles.badgesRow}>
-            {gig.isUrgent ? <Badge label="Suplencia urgente" tone="urgent" /> : null}
-            <Badge label={formatMxn(gig.estimatedPayMxn)} tone="accent" />
-          </View>
-
-          <Text style={styles.title}>{gig.title}</Text>
-
-          <View style={styles.metaList}>
-            <View style={styles.metaRow}>
-              <Ionicons name="calendar-outline" size={16} color={colors.accentHover} />
-              <Text style={styles.metaText}>
-                {formatGigDate(gig.eventDate)} ({gig.eventDate}) ·{' '}
-                {formatGigTimeRange(gig.startTime, gig.endTime, gig.endsNextDay)}
-              </Text>
-            </View>
-            <View style={styles.metaRow}>
-              <Ionicons name="location-outline" size={16} color={colors.accentHover} />
-              <Text style={styles.metaText}>
-                {gig.municipality.name}, {gig.state.name}
-                {gig.zoneDetail ? ` · ${gig.zoneDetail}` : ''}
-              </Text>
-            </View>
-            <View style={styles.metaRow}>
-              <Ionicons name="shirt-outline" size={16} color={colors.accentHover} />
-              <Text style={styles.metaText}>
-                Vestimenta: {DRESS_CODE_LABELS[gig.dressCode]}
-                {gig.dressCodeNotes ? ` (${gig.dressCodeNotes})` : ''}
-              </Text>
-            </View>
-            <View style={styles.metaRow}>
-              <Ionicons name="people-outline" size={16} color={colors.accentHover} />
-              <Text style={styles.metaText}>
-                Vacantes cubiertas: {gig.acceptedCount} de {gig.slotsNeeded} · Publicado por{' '}
-                {gig.organizer.displayName}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.tagsWrap}>
-            {gig.instruments.map((item) => (
-              <Badge
-                key={item.instrument.id}
-                label={item.isPrimary ? `${item.instrument.name} ★` : item.instrument.name}
-                tone={item.isPrimary ? 'accent' : 'neutral'}
-              />
-            ))}
-            {gig.genres.map((genre) => (
-              <Badge key={genre.id} label={genre.name} tone="neutral" />
-            ))}
-          </View>
-
-          {gig.notes ? (
-            <View style={styles.notesBox}>
-              <Text style={styles.notesLabel}>Notas del organizador</Text>
-              <Text style={styles.notesText}>{gig.notes}</Text>
+          {actionError ? (
+            <View
+              style={[
+                styles.errorBanner,
+                { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+              ]}
+            >
+              <Text style={[styles.errorText, { color: colors.dangerText }]}>{actionError}</Text>
             </View>
           ) : null}
-        </Card>
 
-        {/* APPLICANT VIEW */}
-        {!isOwner ? (
+          {/* HERO CARD */}
+          <Card accentLeft={gig.isUrgent} style={styles.heroCard}>
+            <View style={styles.heroTop}>
+              <View style={styles.badgesRow}>
+                {gig.isUrgent ? (
+                  <Badge label={isToday ? 'URGENTE · HOY' : 'URGENTE'} tone="urgent" />
+                ) : null}
+                <Badge label={`${gig.acceptedCount}/${gig.slotsNeeded} cubiertos`} tone="neutral" />
+              </View>
+              <View style={styles.priceBlock}>
+                <Text style={[styles.priceHero, { color: colors.accent }]}>
+                  {formatMxn(gig.estimatedPayMxn)}
+                </Text>
+                <Text style={[styles.priceCaption, { color: colors.textMuted }]}>
+                  Pago estimado
+                </Text>
+              </View>
+            </View>
+
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{gig.title}</Text>
+
+            <View style={styles.metaGrid}>
+              <View
+                style={[
+                  styles.metaCell,
+                  { backgroundColor: colors.chipBg, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.metaCellHeader}>
+                  <Ionicons name="calendar-outline" size={14} color={colors.accent} />
+                  <Text style={[styles.metaCellLabel, { color: colors.textMuted }]}>Fecha</Text>
+                </View>
+                <Text style={[styles.metaCellValue, tabularNums, { color: colors.textPrimary }]}>
+                  {formatGigDate(gig.eventDate)} · {gig.eventDate}
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.metaCell,
+                  { backgroundColor: colors.chipBg, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.metaCellHeader}>
+                  <Ionicons name="time-outline" size={14} color={colors.accent} />
+                  <Text style={[styles.metaCellLabel, { color: colors.textMuted }]}>Horario</Text>
+                </View>
+                <Text style={[styles.metaCellValue, tabularNums, { color: colors.textPrimary }]}>
+                  {formatGigTimeRange(gig.startTime, gig.endTime, gig.endsNextDay)}
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.metaCell,
+                  { backgroundColor: colors.chipBg, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.metaCellHeader}>
+                  <Ionicons name="location-outline" size={14} color={colors.accent} />
+                  <Text style={[styles.metaCellLabel, { color: colors.textMuted }]}>Lugar</Text>
+                </View>
+                <Text style={[styles.metaCellValue, { color: colors.textPrimary }]}>
+                  {formatMunicipalityShort(gig.municipality.name, gig.state.code)}
+                  {gig.zoneDetail ? ` · ${gig.zoneDetail}` : ''}
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.metaCell,
+                  { backgroundColor: colors.chipBg, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.metaCellHeader}>
+                  <Ionicons name="shirt-outline" size={14} color={colors.accent} />
+                  <Text style={[styles.metaCellLabel, { color: colors.textMuted }]}>
+                    Vestimenta
+                  </Text>
+                </View>
+                <Text style={[styles.metaCellValue, { color: colors.textPrimary }]}>
+                  {DRESS_CODE_LABELS[gig.dressCode]}
+                  {gig.dressCodeNotes ? ` (${gig.dressCodeNotes})` : ''}
+                </Text>
+              </View>
+            </View>
+          </Card>
+
+          {/* REQUIREMENTS CARD */}
           <Card style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>Tu postulación</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Instrumentos y géneros
+            </Text>
+            <View style={styles.tagsWrap}>
+              {gig.instruments.map((item) => (
+                <Badge
+                  key={item.instrument.id}
+                  label={item.isPrimary ? `${item.instrument.name} ★` : item.instrument.name}
+                  tone="instrument"
+                />
+              ))}
+              {gig.genres.map((genre) => (
+                <Badge key={genre.id} label={genre.name} tone="neutral" />
+              ))}
+            </View>
+          </Card>
 
-            {myApp ? (
-              <View style={styles.myAppBlock}>
-                <View style={styles.rowBetween}>
-                  <Badge
-                    label={`Estado: ${APPLICATION_STATUS_LABELS[myApp.status]}`}
-                    tone={appBadgeTone(myApp.status)}
-                  />
-                  {myApp.matchedInstrument ? (
-                    <Text style={styles.caption}>{myApp.matchedInstrument.name}</Text>
+          {/* NOTES CARD */}
+          {gig.notes ? (
+            <Card style={styles.sectionCard}>
+              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                Notas del evento
+              </Text>
+              <Text style={[styles.notesText, { color: colors.textSecondary }]}>{gig.notes}</Text>
+            </Card>
+          ) : null}
+
+          {/* ORGANIZER INFO CARD */}
+          <Card style={styles.sectionCard}>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Organizador</Text>
+            <View style={styles.organizerRow}>
+              <View
+                style={[
+                  styles.avatar,
+                  {
+                    backgroundColor: colors.instrumentBg,
+                    borderColor: colors.instrumentBorder,
+                  },
+                ]}
+              >
+                <Text style={[styles.avatarText, { color: colors.instrumentText }]}>
+                  {getInitials(gig.organizer.displayName)}
+                </Text>
+              </View>
+              <View style={styles.flex}>
+                <View style={styles.organizerNameRow}>
+                  <Text style={[styles.organizerName, { color: colors.textPrimary }]}>
+                    {gig.organizer.displayName}
+                  </Text>
+                  {gig.organizer.isVerified ? (
+                    <Ionicons name="checkmark-circle" size={16} color={colors.accent} />
                   ) : null}
                 </View>
+                {!myApp?.whatsappHandoff && !isOwner ? (
+                  <View style={styles.lockRow}>
+                    <Ionicons name="lock-closed-outline" size={13} color={colors.textMuted} />
+                    <Text style={[styles.lockNote, { color: colors.textSecondary }]}>
+                      El WhatsApp se desbloquea al ser aceptado
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            </View>
+          </Card>
 
-                {myApp.note ? <Text style={styles.notesText}>“{myApp.note}”</Text> : null}
+          {/* APPLICANT STATUS / WHATSAPP HANDOFF */}
+          {!isOwner ? (
+            myApp ? (
+              <Card style={styles.sectionCard}>
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                    Tu postulación
+                  </Text>
+                  <Badge
+                    label={APPLICATION_STATUS_LABELS[myApp.status]}
+                    tone={appBadgeTone(myApp.status)}
+                  />
+                </View>
+
+                {myApp.matchedInstrument ? (
+                  <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                    Instrumento: {myApp.matchedInstrument.name}
+                  </Text>
+                ) : null}
+
+                {myApp.note ? (
+                  <Text style={[styles.notesText, { color: colors.textSecondary }]}>
+                    “{myApp.note}”
+                  </Text>
+                ) : null}
 
                 {myApp.whatsappHandoff ? (
-                  <View style={styles.handoffBox}>
-                    <Text style={styles.handoffCopy}>
+                  <View
+                    style={[
+                      styles.handoffBox,
+                      {
+                        backgroundColor: colors.successBg,
+                        borderColor: colors.successBorder,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.handoffCopy, { color: colors.successText }]}>
                       ¡Quedaste confirmado! Coordina los últimos detalles directamente por WhatsApp
                       con {myApp.whatsappHandoff.targetName}.
                     </Text>
@@ -299,228 +427,262 @@ export default function GigDetailScreen() {
                     onPress={() => void withdrawMutation.mutateAsync(myApp.id)}
                   />
                 ) : null}
-              </View>
-            ) : gig.status === 'OPEN' ? (
-              <View style={styles.myAppBlock}>
-                {!user?.whatsappPhone ? <WhatsappRequiredBanner context="apply" /> : null}
-                <Button
-                  title="Postularme a este hueso"
-                  icon="hand-left-outline"
-                  onPress={() => {
-                    setActionError(null);
-                    setApplyModalOpen(true);
-                  }}
-                />
-              </View>
-            ) : (
-              <Text style={styles.caption}>
-                Este hueso ya no admite nuevas postulaciones ({GIG_STATUS_LABELS[gig.status]}).
-              </Text>
-            )}
-          </Card>
-        ) : (
-          /* ORGANIZER VIEW */
-          <>
-            <Card style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>Controles de organizador</Text>
-              <View style={styles.orgActionsRow}>
-                {gig.status === 'OPEN' ? (
-                  <Button
-                    title="Marcar cubierto"
-                    variant="secondary"
-                    loading={updateStatusMutation.isPending}
-                    onPress={() => void handleGigStatusChange('FILLED')}
-                    style={styles.flex}
-                  />
-                ) : null}
-                {gig.status === 'FILLED' && gig.acceptedCount < gig.slotsNeeded ? (
-                  <Button
-                    title="Reabrir hueso"
-                    variant="secondary"
-                    loading={updateStatusMutation.isPending}
-                    onPress={() => void handleGigStatusChange('OPEN')}
-                    style={styles.flex}
-                  />
-                ) : null}
-                {gig.status === 'OPEN' || gig.status === 'FILLED' ? (
-                  <Button
-                    title="Cancelar hueso"
-                    variant="danger"
-                    loading={updateStatusMutation.isPending}
-                    onPress={() => void handleGigStatusChange('CANCELLED')}
-                    style={styles.flex}
-                  />
-                ) : null}
-              </View>
-            </Card>
-
-            <View style={styles.applicantsHeader}>
-              <Text style={styles.sectionTitle}>
-                Postulantes ({applicationsQuery.data?.data.length ?? 0})
-              </Text>
-            </View>
-
-            {applicationsQuery.isLoading ? (
-              <GigCardSkeleton />
-            ) : (applicationsQuery.data?.data.length ?? 0) === 0 ? (
+              </Card>
+            ) : gig.status !== 'OPEN' ? (
               <Card>
-                <Text style={styles.caption}>
-                  Aún no hay músicos postulados. Cuando alguien se postule, aparecerá aquí con su
-                  instrumento y enlaces de portafolio.
+                <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                  Este hueso ya no admite nuevas postulaciones ({GIG_STATUS_LABELS[gig.status]}).
                 </Text>
               </Card>
-            ) : (
-              applicationsQuery.data?.data.map((app) => (
-                <Card key={app.id} style={styles.applicantCard}>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.applicantName}>{app.applicantProfile.displayName}</Text>
-                    <Badge
-                      label={APPLICATION_STATUS_LABELS[app.status]}
-                      tone={appBadgeTone(app.status)}
+            ) : null
+          ) : (
+            /* ORGANIZER VIEW */
+            <>
+              <Card style={styles.sectionCard}>
+                <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                  Controles de organizador
+                </Text>
+                <View style={styles.orgActionsRow}>
+                  {gig.status === 'OPEN' ? (
+                    <Button
+                      title="Marcar cubierto"
+                      variant="secondary"
+                      loading={updateStatusMutation.isPending}
+                      onPress={() => void handleGigStatusChange('FILLED')}
+                      style={styles.flex}
                     />
-                  </View>
-
-                  <View style={styles.badgesRow}>
-                    {app.instrumentMatch ? (
-                      <Badge label="Coincide en instrumento" tone="success" />
-                    ) : null}
-                    {app.applicantProfile.ownsInstrument ? (
-                      <Badge label="Instrumento propio" tone="neutral" />
-                    ) : null}
-                    {app.applicantProfile.ownsTransportation ? (
-                      <Badge label="Transporte propio" tone="neutral" />
-                    ) : null}
-                  </View>
-
-                  <Text style={styles.caption}>
-                    {app.applicantProfile.location
-                      ? `${app.applicantProfile.location.municipality.name}, ${app.applicantProfile.location.state.name} · `
-                      : ''}
-                    {app.applicantProfile.yearsExperience} años de experiencia
-                  </Text>
-
-                  {app.applicantProfile.instruments.length > 0 ? (
-                    <Text style={styles.caption}>
-                      Instrumentos:{' '}
-                      {app.applicantProfile.instruments
-                        .map(
-                          (pi) =>
-                            `${pi.instrument.name} (${PROFICIENCY_LEVEL_LABELS[pi.proficiencyLevel]})`,
-                        )
-                        .join(', ')}
-                    </Text>
                   ) : null}
-
-                  {app.note ? <Text style={styles.notesText}>“{app.note}”</Text> : null}
-
-                  {app.applicantProfile.portfolioLinks.length > 0 ? (
-                    <View style={styles.linksRow}>
-                      {app.applicantProfile.portfolioLinks.map((link) => (
-                        <Chip
-                          key={link.id}
-                          label={link.label}
-                          onPress={() => void openExternalUrl(link.url)}
-                        />
-                      ))}
-                    </View>
-                  ) : null}
-
-                  {app.status === 'PENDING' ? (
-                    <View style={styles.orgActionsRow}>
-                      <Button
-                        title="Aceptar"
-                        icon="checkmark-outline"
-                        loading={decideMutation.isPending}
-                        onPress={() => void handleOrganizerDecision(app.id, 'ACCEPT')}
-                        style={styles.flex}
-                      />
-                      <Button
-                        title="Rechazar"
-                        variant="danger"
-                        loading={decideMutation.isPending}
-                        onPress={() => void handleOrganizerDecision(app.id, 'REJECT')}
-                        style={styles.flex}
-                      />
-                    </View>
-                  ) : null}
-
-                  {app.status === 'ACCEPTED' ? (
-                    <View style={styles.myAppBlock}>
-                      {app.whatsappHandoff ? (
-                        <Button
-                          title={`Abrir WhatsApp (${app.whatsappHandoff.targetName})`}
-                          variant="whatsapp"
-                          icon="logo-whatsapp"
-                          onPress={() => void openExternalUrl(app.whatsappHandoff!.url)}
-                        />
-                      ) : null}
-                      {(gig.status === 'OPEN' || gig.status === 'FILLED') && (
-                        <Button
-                          title="Dar de baja (reabrir vacante)"
-                          variant="danger"
-                          loading={revokeMutation.isPending}
-                          onPress={() => void handleRevoke(app.id)}
-                        />
-                      )}
-                    </View>
-                  ) : null}
-                </Card>
-              ))
-            )}
-          </>
-        )}
-      </ScrollView>
-
-      <Modal
-        visible={applyModalOpen}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setApplyModalOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.modalTitle}>Postularme al hueso</Text>
-              <Pressable onPress={() => setApplyModalOpen(false)}>
-                <Ionicons name="close" size={24} color={colors.textPrimary} />
-              </Pressable>
-            </View>
-
-            {gig.instruments.length > 0 ? (
-              <View style={styles.modalField}>
-                <Text style={styles.captionStrong}>Instrumento con el que cubres</Text>
-                <View style={styles.tagsWrap}>
-                  {gig.instruments.map((item) => (
-                    <Chip
-                      key={item.instrument.id}
-                      label={item.instrument.name}
-                      selected={selectedInstrumentId === item.instrument.id}
-                      onPress={() => setSelectedInstrumentId(item.instrument.id)}
+                  {gig.status === 'FILLED' && gig.acceptedCount < gig.slotsNeeded ? (
+                    <Button
+                      title="Reabrir hueso"
+                      variant="secondary"
+                      loading={updateStatusMutation.isPending}
+                      onPress={() => void handleGigStatusChange('OPEN')}
+                      style={styles.flex}
                     />
-                  ))}
+                  ) : null}
+                  {gig.status === 'OPEN' || gig.status === 'FILLED' ? (
+                    <Button
+                      title="Cancelar hueso"
+                      variant="danger"
+                      loading={updateStatusMutation.isPending}
+                      onPress={() => void handleGigStatusChange('CANCELLED')}
+                      style={styles.flex}
+                    />
+                  ) : null}
                 </View>
+              </Card>
+
+              <View style={styles.applicantsHeader}>
+                <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                  Postulantes ({applicationsQuery.data?.data.length ?? 0})
+                </Text>
               </View>
-            ) : null}
 
-            <Input
-              label="Nota breve para el organizador (opcional)"
-              placeholder="Ej. Tengo transporte propio y repertorio completo."
-              multiline
-              value={pitchNote}
-              onChangeText={setPitchNote}
-            />
+              {applicationsQuery.isLoading ? (
+                <GigCardSkeleton />
+              ) : (applicationsQuery.data?.data.length ?? 0) === 0 ? (
+                <Card>
+                  <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                    Aún no hay músicos postulados. Cuando alguien se postule, aparecerá aquí con su
+                    instrumento y enlaces de portafolio.
+                  </Text>
+                </Card>
+              ) : (
+                applicationsQuery.data?.data.map((app) => (
+                  <Card key={app.id} style={styles.applicantCard}>
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.applicantName, { color: colors.textPrimary }]}>
+                        {app.applicantProfile.displayName}
+                      </Text>
+                      <Badge
+                        label={APPLICATION_STATUS_LABELS[app.status]}
+                        tone={appBadgeTone(app.status)}
+                      />
+                    </View>
 
-            {actionError ? <Text style={styles.errorText}>{actionError}</Text> : null}
+                    <View style={styles.badgesRow}>
+                      {app.instrumentMatch ? (
+                        <Badge label="Coincide en instrumento" tone="success" />
+                      ) : null}
+                      {app.applicantProfile.ownsInstrument ? (
+                        <Badge label="Instrumento propio" tone="neutral" />
+                      ) : null}
+                      {app.applicantProfile.ownsTransportation ? (
+                        <Badge label="Transporte propio" tone="neutral" />
+                      ) : null}
+                    </View>
 
+                    <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                      {app.applicantProfile.location
+                        ? `${formatMunicipalityShort(
+                            app.applicantProfile.location.municipality.name,
+                            app.applicantProfile.location.state.code,
+                          )} · `
+                        : ''}
+                      {app.applicantProfile.yearsExperience} años de experiencia
+                    </Text>
+
+                    {app.applicantProfile.instruments.length > 0 ? (
+                      <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                        Instrumentos:{' '}
+                        {app.applicantProfile.instruments
+                          .map(
+                            (pi) =>
+                              `${pi.instrument.name} (${PROFICIENCY_LEVEL_LABELS[pi.proficiencyLevel]})`,
+                          )
+                          .join(', ')}
+                      </Text>
+                    ) : null}
+
+                    {app.note ? (
+                      <Text style={[styles.notesText, { color: colors.textPrimary }]}>
+                        “{app.note}”
+                      </Text>
+                    ) : null}
+
+                    {app.applicantProfile.portfolioLinks.length > 0 ? (
+                      <View style={styles.linksRow}>
+                        {app.applicantProfile.portfolioLinks.map((link) => (
+                          <Chip
+                            key={link.id}
+                            label={link.label}
+                            onPress={() => void openExternalUrl(link.url)}
+                          />
+                        ))}
+                      </View>
+                    ) : null}
+
+                    {app.status === 'PENDING' ? (
+                      <View style={styles.orgActionsRow}>
+                        <Button
+                          title="Aceptar"
+                          icon="checkmark-outline"
+                          loading={decideMutation.isPending}
+                          onPress={() => void handleOrganizerDecision(app.id, 'ACCEPT')}
+                          style={styles.flex}
+                        />
+                        <Button
+                          title="Rechazar"
+                          variant="danger"
+                          loading={decideMutation.isPending}
+                          onPress={() => void handleOrganizerDecision(app.id, 'REJECT')}
+                          style={styles.flex}
+                        />
+                      </View>
+                    ) : null}
+
+                    {app.status === 'ACCEPTED' ? (
+                      <View style={styles.myAppBlock}>
+                        {app.whatsappHandoff ? (
+                          <Button
+                            title={`Abrir WhatsApp (${app.whatsappHandoff.targetName})`}
+                            variant="whatsapp"
+                            icon="logo-whatsapp"
+                            onPress={() => void openExternalUrl(app.whatsappHandoff!.url)}
+                          />
+                        ) : null}
+                        {(gig.status === 'OPEN' || gig.status === 'FILLED') && (
+                          <Button
+                            title="Dar de baja (reabrir vacante)"
+                            variant="danger"
+                            loading={revokeMutation.isPending}
+                            onPress={() => void handleRevoke(app.id)}
+                          />
+                        )}
+                      </View>
+                    ) : null}
+                  </Card>
+                ))
+              )}
+            </>
+          )}
+        </ScrollView>
+
+        {showBottomApplyBar ? (
+          <View
+            style={[
+              styles.bottomCtaBar,
+              {
+                backgroundColor: colors.card,
+                borderTopColor: colors.border,
+              },
+            ]}
+          >
+            {!user?.whatsappPhone ? <WhatsappRequiredBanner context="apply" /> : null}
             <Button
-              title="Enviar postulación"
-              loading={applyMutation.isPending}
-              onPress={() => void handleApply()}
+              title="Postularme a este hueso"
+              icon="hand-left-outline"
+              onPress={() => {
+                setActionError(null);
+                setApplyModalOpen(true);
+              }}
             />
           </View>
-        </View>
-      </Modal>
-    </ScreenContainer>
+        ) : null}
+
+        <Modal
+          visible={applyModalOpen}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setApplyModalOpen(false)}
+        >
+          <View style={styles.modalBackdrop}>
+            <View
+              style={[
+                styles.modalSheet,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <View style={styles.rowBetween}>
+                <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                  Postularme al hueso
+                </Text>
+                <Pressable onPress={() => setApplyModalOpen(false)}>
+                  <Ionicons name="close" size={24} color={colors.textPrimary} />
+                </Pressable>
+              </View>
+
+              {gig.instruments.length > 0 ? (
+                <View style={styles.modalField}>
+                  <Text style={[styles.captionStrong, { color: colors.textSecondary }]}>
+                    Instrumento con el que cubres
+                  </Text>
+                  <View style={styles.tagsWrap}>
+                    {gig.instruments.map((item) => (
+                      <Chip
+                        key={item.instrument.id}
+                        label={item.instrument.name}
+                        selected={selectedInstrumentId === item.instrument.id}
+                        onPress={() => setSelectedInstrumentId(item.instrument.id)}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              <Input
+                label="Nota breve para el organizador (opcional)"
+                placeholder="Ej. Tengo transporte propio y repertorio completo."
+                multiline
+                value={pitchNote}
+                onChangeText={setPitchNote}
+              />
+
+              {actionError ? (
+                <Text style={[styles.errorText, { color: colors.dangerText }]}>{actionError}</Text>
+              ) : null}
+
+              <Button
+                title="Enviar postulación"
+                loading={applyMutation.isPending}
+                onPress={() => void handleApply()}
+              />
+            </View>
+          </View>
+        </Modal>
+      </ScreenContainer>
+    </ResponsiveShell>
   );
 }
 
@@ -534,7 +696,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
   },
   backBtn: {
     flexDirection: 'row',
@@ -543,7 +704,6 @@ const styles = StyleSheet.create({
   },
   backText: {
     ...typography.bodyMedium,
-    color: colors.textPrimary,
   },
   scroll: {
     padding: spacing.lg,
@@ -551,95 +711,116 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl,
   },
   errorBanner: {
-    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: colors.dangerBorder,
     borderRadius: radii.md,
     padding: spacing.md,
   },
   errorText: {
     ...typography.caption,
-    color: colors.dangerText,
   },
-  mainCard: {
+  heroCard: {
+    gap: spacing.md,
+  },
+  heroTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
     gap: spacing.md,
   },
   badgesRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs,
+    flex: 1,
+  },
+  priceBlock: {
+    alignItems: 'flex-end',
+  },
+  priceHero: {
+    ...typography.priceHero,
+  },
+  priceCaption: {
+    ...typography.micro,
+    letterSpacing: 0,
   },
   title: {
     ...typography.h1,
-    color: colors.textPrimary,
   },
-  metaList: {
-    gap: spacing.sm,
-  },
-  metaRow: {
+  metaGrid: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexWrap: 'wrap',
     gap: spacing.sm,
   },
-  metaText: {
-    ...typography.body,
-    color: colors.textSecondary,
-    flex: 1,
+  metaCell: {
+    width: '48%',
+    minWidth: 140,
+    flexGrow: 1,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    gap: 4,
+  },
+  metaCellHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  metaCellLabel: {
+    ...typography.micro,
+    letterSpacing: 0,
+  },
+  metaCellValue: {
+    ...typography.captionStrong,
   },
   tagsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs,
   },
-  notesBox: {
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: spacing.xs,
-  },
-  notesLabel: {
-    ...typography.captionStrong,
-    color: colors.accentHover,
-  },
   notesText: {
     ...typography.body,
-    color: colors.textPrimary,
+  },
+  organizerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    ...typography.bodySemiBold,
+  },
+  organizerNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  organizerName: {
+    ...typography.h3,
+  },
+  lockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
+  lockNote: {
+    ...typography.caption,
   },
   sectionCard: {
     gap: spacing.md,
   },
   sectionTitle: {
-    ...typography.h2,
-    color: colors.textPrimary,
+    ...typography.h3,
   },
   myAppBlock: {
-    gap: spacing.md,
-  },
-  handoffBox: {
-    backgroundColor: colors.successBg,
-    borderWidth: 1,
-    borderColor: colors.successBorder,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: spacing.md,
-  },
-  handoffCopy: {
-    ...typography.caption,
-    color: colors.successText,
-  },
-  orgActionsRow: {
-    flexDirection: 'row',
     gap: spacing.sm,
-  },
-  applicantsHeader: {
-    marginTop: spacing.xs,
-  },
-  applicantCard: {
-    gap: spacing.sm,
-  },
-  applicantName: {
-    ...typography.h3,
-    color: colors.textPrimary,
   },
   rowBetween: {
     flexDirection: 'row',
@@ -649,37 +830,59 @@ const styles = StyleSheet.create({
   },
   caption: {
     ...typography.caption,
-    color: colors.textSecondary,
   },
   captionStrong: {
     ...typography.captionStrong,
-    color: colors.textSecondary,
+  },
+  handoffBox: {
+    borderWidth: 1,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  handoffCopy: {
+    ...typography.caption,
+  },
+  orgActionsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  applicantsHeader: {
+    paddingTop: spacing.xs,
+  },
+  applicantCard: {
+    gap: spacing.sm,
+  },
+  applicantName: {
+    ...typography.h3,
   },
   linksRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs,
   },
+  bottomCtaBar: {
+    borderTopWidth: 1,
+    padding: spacing.lg,
+    gap: spacing.sm,
+  },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    justifyContent: 'center',
     alignItems: 'center',
+    padding: spacing.lg,
   },
   modalSheet: {
     width: '100%',
-    maxWidth: 520,
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
+    maxWidth: 480,
+    borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: colors.border,
     padding: spacing.lg,
     gap: spacing.md,
   },
   modalTitle: {
     ...typography.h2,
-    color: colors.textPrimary,
   },
   modalField: {
     gap: spacing.xs,

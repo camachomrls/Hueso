@@ -3,6 +3,9 @@ import { Platform } from 'react-native';
 
 const ACCESS_TOKEN_KEY = 'hueso_access_token';
 const REFRESH_TOKEN_KEY = 'hueso_refresh_token';
+const THEME_MODE_KEY = 'hueso_theme_mode';
+
+export type PersistedThemeMode = 'system' | 'dark' | 'light';
 
 const memoryStore = new Map<string, string>();
 
@@ -76,4 +79,16 @@ export async function loadTokens(): Promise<StoredTokens | null> {
 
 export async function clearTokens(): Promise<void> {
   await Promise.all([deleteItem(ACCESS_TOKEN_KEY), deleteItem(REFRESH_TOKEN_KEY)]);
+}
+
+export async function saveThemeMode(mode: PersistedThemeMode): Promise<void> {
+  await setItem(THEME_MODE_KEY, mode);
+}
+
+export async function loadThemeMode(): Promise<PersistedThemeMode | null> {
+  const value = await getItem(THEME_MODE_KEY);
+  if (value === 'system' || value === 'dark' || value === 'light') {
+    return value;
+  }
+  return null;
 }

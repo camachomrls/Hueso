@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { InstrumentCategory } from '@hueso/shared';
 
 export interface SeedState {
@@ -11,7 +13,15 @@ export interface SeedMunicipality {
   stateCode: string;
   name: string;
   slug: string;
+  searchAliases: string | null;
   isPriority: boolean;
+}
+
+interface RawInegiMunicipality {
+  cvegeo: string;
+  stateCode: string;
+  name: string;
+  slug: string;
 }
 
 export interface SeedInstrument {
@@ -67,74 +77,87 @@ export const SEED_STATES: readonly SeedState[] = [
   { code: 'ZAC', name: 'Zacatecas', ianaTimezone: 'America/Mexico_City', isPriority: false },
 ];
 
-export const SEED_MUNICIPALITIES: readonly SeedMunicipality[] = [
-  // Chiapas (priority launch market)
-  { stateCode: 'CHP', name: 'Tuxtla Gutiérrez', slug: 'tuxtla-gutierrez', isPriority: true },
-  {
-    stateCode: 'CHP',
-    name: 'San Cristóbal de las Casas',
-    slug: 'san-cristobal-de-las-casas',
-    isPriority: true,
-  },
-  { stateCode: 'CHP', name: 'Tapachula', slug: 'tapachula', isPriority: true },
-  {
-    stateCode: 'CHP',
-    name: 'Comitán de Domínguez',
-    slug: 'comitan-de-dominguez',
-    isPriority: true,
-  },
-  { stateCode: 'CHP', name: 'Chiapa de Corzo', slug: 'chiapa-de-corzo', isPriority: true },
-  { stateCode: 'CHP', name: 'Palenque', slug: 'palenque', isPriority: true },
-  { stateCode: 'CHP', name: 'Tonalá', slug: 'tonala', isPriority: true },
-  { stateCode: 'CHP', name: 'Villaflores', slug: 'villaflores', isPriority: true },
-  { stateCode: 'CHP', name: 'Ocosingo', slug: 'ocosingo', isPriority: true },
-  { stateCode: 'CHP', name: 'Cintalapa', slug: 'cintalapa', isPriority: true },
-  { stateCode: 'CHP', name: 'Huixtla', slug: 'huixtla', isPriority: true },
-  { stateCode: 'CHP', name: 'Berriozábal', slug: 'berriozabal', isPriority: true },
-  { stateCode: 'CHP', name: 'Arriaga', slug: 'arriaga', isPriority: true },
-  { stateCode: 'CHP', name: 'Pichucalco', slug: 'pichucalco', isPriority: true },
-  { stateCode: 'CHP', name: 'Motozintla', slug: 'motozintla', isPriority: true },
-  { stateCode: 'CHP', name: 'Reforma', slug: 'reforma', isPriority: true },
-  { stateCode: 'CHP', name: 'Las Margaritas', slug: 'las-margaritas', isPriority: true },
-  { stateCode: 'CHP', name: 'Suchiapa', slug: 'suchiapa', isPriority: true },
+const PRIORITY_CHIAPAS_SLUGS = new Set([
+  'tuxtla-gutierrez',
+  'san-cristobal-de-las-casas',
+  'tapachula',
+  'comitan-de-dominguez',
+  'chiapa-de-corzo',
+  'palenque',
+  'tonala',
+  'villaflores',
+  'ocosingo',
+  'cintalapa-de-figueroa',
+  'huixtla',
+  'berriozabal',
+  'arriaga',
+  'pichucalco',
+  'motozintla',
+  'reforma',
+  'las-margaritas',
+  'suchiapa',
+  'ocozocoautla-de-espinosa',
+]);
 
-  // Major national music hubs
-  { stateCode: 'CMX', name: 'Cuauhtémoc', slug: 'cuauhtemoc', isPriority: false },
-  { stateCode: 'CMX', name: 'Coyoacán', slug: 'coyoacan', isPriority: false },
-  { stateCode: 'CMX', name: 'Benito Juárez', slug: 'benito-juarez', isPriority: false },
-  { stateCode: 'CMX', name: 'Iztapalapa', slug: 'iztapalapa', isPriority: false },
-  { stateCode: 'JAL', name: 'Guadalajara', slug: 'guadalajara', isPriority: false },
-  { stateCode: 'JAL', name: 'Zapopan', slug: 'zapopan', isPriority: false },
-  { stateCode: 'NLE', name: 'Monterrey', slug: 'monterrey', isPriority: false },
-  {
-    stateCode: 'NLE',
-    name: 'San Pedro Garza García',
-    slug: 'san-pedro-garza-garcia',
-    isPriority: false,
-  },
-  { stateCode: 'OAX', name: 'Oaxaca de Juárez', slug: 'oaxaca-de-juarez', isPriority: false },
-  { stateCode: 'YUC', name: 'Mérida', slug: 'merida', isPriority: false },
-  { stateCode: 'PUE', name: 'Puebla', slug: 'puebla', isPriority: false },
-  { stateCode: 'TAB', name: 'Centro (Villahermosa)', slug: 'villahermosa', isPriority: false },
-  { stateCode: 'VER', name: 'Veracruz', slug: 'veracruz', isPriority: false },
-  { stateCode: 'VER', name: 'Xalapa', slug: 'xalapa', isPriority: false },
-  { stateCode: 'ROO', name: 'Benito Juárez (Cancún)', slug: 'cancun', isPriority: false },
-  {
-    stateCode: 'ROO',
-    name: 'Solidaridad (Playa del Carmen)',
-    slug: 'playa-del-carmen',
-    isPriority: false,
-  },
-  { stateCode: 'MEX', name: 'Toluca', slug: 'toluca', isPriority: false },
-  { stateCode: 'MEX', name: 'Naucalpan de Juárez', slug: 'naucalpan-de-juarez', isPriority: false },
-  { stateCode: 'GUA', name: 'León', slug: 'leon', isPriority: false },
-  { stateCode: 'MIC', name: 'Morelia', slug: 'morelia', isPriority: false },
-  { stateCode: 'SIN', name: 'Mazatlán', slug: 'mazatlan', isPriority: false },
-  { stateCode: 'SIN', name: 'Culiacán', slug: 'culiacan', isPriority: false },
-  { stateCode: 'SON', name: 'Hermosillo', slug: 'hermosillo', isPriority: false },
-  { stateCode: 'BCN', name: 'Tijuana', slug: 'tijuana', isPriority: false },
-  { stateCode: 'CHH', name: 'Chihuahua', slug: 'chihuahua', isPriority: false },
-];
+const MUNICIPALITY_SEARCH_ALIASES: Record<string, string> = {
+  'CHP:ocozocoautla-de-espinosa': 'Coita Ocozocoautla',
+  'CHP:san-cristobal-de-las-casas': 'San Cris SCLC Jovel',
+  'CHP:tuxtla-gutierrez': 'Tuxtla',
+  'CHP:comitan-de-dominguez': 'Comitan',
+  'CHP:chiapa-de-corzo': 'Chiapa',
+  'CHP:cintalapa-de-figueroa': 'Cintalapa',
+  'TAB:centro': 'Villahermosa',
+  'ROO:benito-juarez': 'Cancun Cancún',
+  'ROO:playa-del-carmen': 'Solidaridad Playa',
+  'CMX:alvaro-obregon': 'CDMX DF',
+  'CMX:azcapotzalco': 'CDMX DF',
+  'CMX:benito-juarez': 'CDMX DF Del Valle Narvarte',
+  'CMX:coyoacan': 'CDMX DF',
+  'CMX:cuajimalpa-de-morelos': 'CDMX DF Santa Fe',
+  'CMX:cuauhtemoc': 'CDMX DF Roma Condesa Centro',
+  'CMX:gustavo-a-madero': 'CDMX DF GAM',
+  'CMX:iztacalco': 'CDMX DF',
+  'CMX:iztapalapa': 'CDMX DF',
+  'CMX:la-magdalena-contreras': 'CDMX DF',
+  'CMX:miguel-hidalgo': 'CDMX DF Polanco',
+  'CMX:milpa-alta': 'CDMX DF',
+  'CMX:tlahuac': 'CDMX DF',
+  'CMX:tlalpan': 'CDMX DF',
+  'CMX:venustiano-carranza': 'CDMX DF',
+  'CMX:xochimilco': 'CDMX DF',
+  'NLE:monterrey': 'MTY Regio',
+  'JAL:guadalajara': 'GDL Guanatos',
+  'PUE:puebla': 'Angelopolis',
+  'OAX:oaxaca-de-juarez': 'Oaxaca',
+  'YUC:merida': 'Merida',
+  'MEX:naucalpan-de-juarez': 'Naucalpan Satelite',
+  'MEX:tlalnepantla-de-baz': 'Tlalnepantla',
+  'MEX:ecatepec-de-morelos': 'Ecatepec',
+  'GUA:leon': 'Leon',
+};
+
+function loadInegiMunicipalities(): RawInegiMunicipality[] {
+  const localPath = fileURLToPath(new URL('./inegi-municipalities.json', import.meta.url));
+  const fallbackSrcPath = fileURLToPath(
+    new URL(
+      '../../../../../src/infrastructure/database/seed/inegi-municipalities.json',
+      import.meta.url,
+    ),
+  );
+  const resolvedPath = existsSync(localPath) ? localPath : fallbackSrcPath;
+  const raw = readFileSync(resolvedPath, 'utf8');
+  return JSON.parse(raw) as RawInegiMunicipality[];
+}
+
+export const SEED_MUNICIPALITIES: readonly SeedMunicipality[] = loadInegiMunicipalities().map(
+  (m) => ({
+    stateCode: m.stateCode,
+    name: m.name,
+    slug: m.slug,
+    searchAliases: MUNICIPALITY_SEARCH_ALIASES[`${m.stateCode}:${m.slug}`] ?? null,
+    isPriority: m.stateCode === 'CHP' && PRIORITY_CHIAPAS_SLUGS.has(m.slug),
+  }),
+);
 
 export const SEED_INSTRUMENTS: readonly SeedInstrument[] = [
   { slug: 'marimba', name: 'Marimba', category: 'PERCUSSION', sortOrder: 1 },

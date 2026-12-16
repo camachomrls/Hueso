@@ -18,6 +18,8 @@ import {
   type ListApplicationsQuery,
   type ListGigsQuery,
   type ListMyGigsQuery,
+  type LocationsQuery,
+  type LocationsResponse,
   type LoginRequest,
   type MyApplicationDto,
   type MyGigSummaryDto,
@@ -237,6 +239,10 @@ export const authApi = {
 export const catalogsApi = {
   bootstrap: () =>
     apiRequest<CatalogBootstrapResponse>('/api/v1/catalogs/bootstrap', { auth: false }),
+  locations: (query: Partial<LocationsQuery> = {}) =>
+    apiRequest<LocationsResponse>(`/api/v1/catalogs/locations${buildQueryString(query)}`, {
+      auth: false,
+    }),
 };
 
 export const profilesApi = {

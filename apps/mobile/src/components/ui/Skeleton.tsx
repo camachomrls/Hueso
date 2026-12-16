@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View, type ViewStyle } from 'react-native';
-import { colors, radii, spacing } from '../../theme/tokens';
+import { useTheme } from '../../theme/theme-context';
+import { radii, spacing } from '../../theme/tokens';
 
 export function Skeleton({
   width = '100%',
@@ -11,6 +12,7 @@ export function Skeleton({
   height?: number;
   style?: ViewStyle;
 }) {
+  const { colors } = useTheme();
   const opacity = useRef(new Animated.Value(0.45)).current;
 
   useEffect(() => {
@@ -24,12 +26,30 @@ export function Skeleton({
     return () => loop.stop();
   }, [opacity]);
 
-  return <Animated.View style={[styles.block, { width, height, opacity }, style]} />;
+  return (
+    <Animated.View
+      style={[
+        styles.block,
+        { backgroundColor: colors.surfaceElevated, width, height, opacity },
+        style,
+      ]}
+    />
+  );
 }
 
 export function GigCardSkeleton() {
+  const { colors } = useTheme();
+
   return (
-    <View style={styles.card}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.card,
+          borderColor: colors.border,
+        },
+      ]}
+    >
       <Skeleton width="45%" height={14} />
       <Skeleton width="85%" height={20} />
       <Skeleton width="65%" height={14} />
@@ -43,14 +63,11 @@ export function GigCardSkeleton() {
 
 const styles = StyleSheet.create({
   block: {
-    backgroundColor: colors.surfaceElevated,
     borderRadius: radii.sm,
   },
   card: {
-    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
+    borderRadius: radii.card,
     padding: spacing.lg,
     gap: spacing.sm,
   },

@@ -25,6 +25,7 @@ export interface HydratedGigExtras {
   genresByGig: Map<string, GenreDto[]>;
   acceptedCountByGig: Map<string, number>;
   pendingCountByGig: Map<string, number>;
+  applicantsCountByGig: Map<string, number>;
   appliedGigIds: Set<string>;
 }
 
@@ -47,6 +48,7 @@ export async function loadGigHydrationExtras(
   const genresByGig = new Map<string, GenreDto[]>();
   const acceptedCountByGig = new Map<string, number>();
   const pendingCountByGig = new Map<string, number>();
+  const applicantsCountByGig = new Map<string, number>();
   const appliedGigIds = new Set<string>();
 
   if (gigIds.length === 0) {
@@ -55,6 +57,7 @@ export async function loadGigHydrationExtras(
       genresByGig,
       acceptedCountByGig,
       pendingCountByGig,
+      applicantsCountByGig,
       appliedGigIds,
     };
   }
@@ -122,6 +125,9 @@ export async function loadGigHydrationExtras(
     } else if (row.status === 'PENDING') {
       pendingCountByGig.set(row.gigId, row.total);
     }
+    if (row.status !== 'WITHDRAWN') {
+      applicantsCountByGig.set(row.gigId, (applicantsCountByGig.get(row.gigId) ?? 0) + row.total);
+    }
   }
 
   for (const row of viewerAppRows) {
@@ -133,6 +139,7 @@ export async function loadGigHydrationExtras(
     genresByGig,
     acceptedCountByGig,
     pendingCountByGig,
+    applicantsCountByGig,
     appliedGigIds,
   };
 }
@@ -171,6 +178,7 @@ export function mapGigSummary(
     dressCode: row.gig.dressCode,
     slotsNeeded: row.gig.slotsNeeded,
     acceptedCount: extras.acceptedCountByGig.get(row.gig.id) ?? 0,
+    applicantsCount: extras.applicantsCountByGig.get(row.gig.id) ?? 0,
     isUrgent: row.gig.isUrgent,
     priorityTier: row.gig.priorityTier,
     boostExpiresAt: row.gig.boostExpiresAt ? row.gig.boostExpiresAt.toISOString() : null,

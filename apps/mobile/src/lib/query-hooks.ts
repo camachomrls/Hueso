@@ -6,6 +6,7 @@ import type {
   ListApplicationsQuery,
   ListGigsQuery,
   ListMyGigsQuery,
+  LocationsQuery,
   RevokeApplicationRequest,
   UpdateGigStatusRequest,
   UpdateMyProfileRequest,
@@ -17,6 +18,7 @@ import { useAuth } from './auth-context';
 
 export const queryKeys = {
   catalogs: ['catalogs', 'bootstrap'] as const,
+  locations: (query: Partial<LocationsQuery>) => ['catalogs', 'locations', query] as const,
   gigsFeed: (filters: Partial<ListGigsQuery>) => ['gigs', 'feed', filters] as const,
   myGigs: (filters: Partial<ListMyGigsQuery>) => ['gigs', 'mine', filters] as const,
   gigDetail: (gigId: string) => ['gigs', 'detail', gigId] as const,
@@ -32,6 +34,15 @@ export function useCatalogBootstrapQuery() {
     queryKey: queryKeys.catalogs,
     queryFn: catalogsApi.bootstrap,
     staleTime: 30 * 60 * 1000,
+  });
+}
+
+export function useLocationsQuery(query: Partial<LocationsQuery>, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.locations(query),
+    queryFn: () => catalogsApi.locations(query),
+    enabled,
+    staleTime: 5 * 60 * 1000,
   });
 }
 

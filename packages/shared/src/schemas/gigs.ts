@@ -122,6 +122,7 @@ export const gigSummarySchema = z.object({
   dressCode: dressCodeSchema,
   slotsNeeded: z.number().int(),
   acceptedCount: z.number().int(),
+  applicantsCount: z.number().int(),
   isUrgent: z.boolean(),
   priorityTier: priorityTierSchema,
   boostExpiresAt: z.string().nullable(),

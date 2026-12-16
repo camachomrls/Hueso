@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { colors, radii, spacing, typography } from '../../theme/tokens';
+import { useTheme } from '../../theme/theme-context';
+import { fonts, radii, spacing } from '../../theme/tokens';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'whatsapp';
 
@@ -24,18 +25,27 @@ export function Button({
   icon,
   style,
 }: ButtonProps) {
+  const { colors } = useTheme();
   const isDisabled = disabled || loading;
 
-  const containerVariantStyle =
+  const containerVariantStyle: ViewStyle =
     variant === 'primary'
-      ? styles.primaryContainer
+      ? { backgroundColor: colors.accent }
       : variant === 'secondary'
-        ? styles.secondaryContainer
+        ? {
+            backgroundColor: colors.chipBg,
+            borderWidth: 1,
+            borderColor: colors.borderStrong,
+          }
         : variant === 'danger'
-          ? styles.dangerContainer
+          ? {
+              backgroundColor: colors.dangerBg,
+              borderWidth: 1,
+              borderColor: colors.dangerBorder,
+            }
           : variant === 'whatsapp'
-            ? styles.whatsappContainer
-            : styles.ghostContainer;
+            ? { backgroundColor: colors.whatsappBg }
+            : { backgroundColor: 'transparent' };
 
   const textColor =
     variant === 'primary'
@@ -63,7 +73,9 @@ export function Button({
       ) : (
         <View style={styles.content}>
           {icon ? <Ionicons name={icon} size={18} color={textColor} /> : null}
-          <Text style={[styles.label, { color: textColor }]}>{title}</Text>
+          <Text style={[styles.label, { color: textColor }]} numberOfLines={1}>
+            {title}
+          </Text>
         </View>
       )}
     </Pressable>
@@ -72,7 +84,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 48,
+    minHeight: 46,
     borderRadius: radii.md,
     paddingHorizontal: spacing.lg,
     alignItems: 'center',
@@ -84,27 +96,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   label: {
-    ...typography.bodyMedium,
-    fontWeight: '700',
-  },
-  primaryContainer: {
-    backgroundColor: colors.accent,
-  },
-  secondaryContainer: {
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  dangerContainer: {
-    backgroundColor: colors.dangerBg,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-  },
-  whatsappContainer: {
-    backgroundColor: colors.whatsappBg,
-  },
-  ghostContainer: {
-    backgroundColor: 'transparent',
+    fontFamily: fonts.headingSemiBold,
+    fontSize: 15,
+    lineHeight: 20,
   },
   disabled: {
     opacity: 0.5,

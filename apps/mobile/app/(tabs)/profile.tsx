@@ -4,14 +4,14 @@ import {
   PORTFOLIO_PLATFORM_LABELS,
   PROFICIENCY_LEVELS,
   PROFICIENCY_LEVEL_LABELS,
+  createBlockedDateRequestSchema,
   updateMyProfileRequestSchema,
   updateWeeklyAvailabilityRequestSchema,
-  createBlockedDateRequestSchema,
   type PortfolioPlatform,
   type ProficiencyLevel,
   type WeeklyAvailabilitySlotDto,
 } from '@hueso/shared';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -22,6 +22,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { LocationPickerModal } from '../../src/components/LocationPickerModal';
 import { Badge } from '../../src/components/ui/Badge';
 import { Button } from '../../src/components/ui/Button';
 import { Card } from '../../src/components/ui/Card';
@@ -31,7 +32,7 @@ import { ScreenContainer } from '../../src/components/ui/ScreenContainer';
 import { GigCardSkeleton } from '../../src/components/ui/Skeleton';
 import { ApiClientError } from '../../src/lib/api-client';
 import { useAuth } from '../../src/lib/auth-context';
-import { getTomorrowIsoDate } from '../../src/lib/format';
+import { formatMunicipalityShort, getTomorrowIsoDate } from '../../src/lib/format';
 import {
   useBlockedDatesQuery,
   useCatalogBootstrapQuery,
@@ -41,7 +42,8 @@ import {
   useUpdateMyProfileMutation,
   useUpdateWeeklyAvailabilityMutation,
 } from '../../src/lib/query-hooks';
-import { colors, radii, spacing, typography } from '../../src/theme/tokens';
+import { useTheme, type ThemeMode } from '../../src/theme/theme-context';
+import { contentWidths, radii, spacing, tabularNums, typography } from '../../src/theme/tokens';
 
 const WEEKDAY_NAMES: Record<number, string> = {
   1: 'Lun',
@@ -52,6 +54,12 @@ const WEEKDAY_NAMES: Record<number, string> = {
   6: 'Sáb',
   7: 'Dom',
 };
+
+const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
+  { value: 'system', label: 'Sistema' },
+  { value: 'dark', label: 'Oscuro' },
+  { value: 'light', label: 'Claro' },
+];
 
 interface EditableInstrument {
   instrumentId: number;
@@ -76,6 +84,7 @@ function buildDefaultWeeklySlots(): WeeklyAvailabilitySlotDto[] {
 
 export default function ProfileScreen() {
   const { user, signOut } = useAuth();
+  const { colors, mode, setMode } = useTheme();
   const { data: catalogs } = useCatalogBootstrapQuery();
   const myProfileQuery = useMyProfileQuery();
   const blockedDatesQuery = useBlockedDatesQuery();
@@ -88,6 +97,9 @@ export default function ProfileScreen() {
   const [displayName, setDisplayName] = useState('');
   const [selectedStateId, setSelectedStateId] = useState<number | undefined>(undefined);
   const [municipalityId, setMunicipalityId] = useState<number | undefined>(undefined);
+  const [locationLabel, setLocationLabel] = useState('');
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
+
   const [bio, setBio] = useState('');
   const [yearsExperience, setYearsExperience] = useState('0');
   const [whatsappPhone, setWhatsappPhone] = useState('');
@@ -99,12 +111,10 @@ export default function ProfileScreen() {
   const [weeklySlots, setWeeklySlots] =
     useState<WeeklyAvailabilitySlotDto[]>(buildDefaultWeeklySlots());
 
-  // New portfolio link inputs
   const [newLinkPlatform, setNewLinkPlatform] = useState<PortfolioPlatform>('YOUTUBE');
   const [newLinkLabel, setNewLinkLabel] = useState('');
   const [newLinkUrl, setNewLinkUrl] = useState('');
 
-  // New manual blocked date inputs
   const [blockDate, setBlockDate] = useState(getTomorrowIsoDate());
   const [blockStart, setBlockStart] = useState('16:00');
   const [blockEnd, setBlockEnd] = useState('22:00');
@@ -121,11 +131,24 @@ export default function ProfileScreen() {
       return;
     }
     setDisplayName(profile.displayName);
-    setSelectedStateId(profile.location?.state.id ?? catalogs?.states[0]?.id);
-    setMunicipalityId(
-      profile.location?.municipality.id ??
-        catalogs?.municipalities.find((m) => m.stateId === catalogs.states[0]?.id)?.id,
-    );
+    if (profile.location) {
+      setSelectedStateId(profile.location.state.id);
+      setMunicipalityId(profile.location.municipality.id);
+      setLocationLabel(
+        formatMunicipalityShort(profile.location.municipality.name, profile.location.state.code),
+      );
+    } else if (catalogs) {
+      const defaultState = catalogs.states.find((s) => s.code === 'CHP') ?? catalogs.states[0];
+      const defaultMuni = defaultState
+        ? catalogs.municipalities.find((m) => m.stateId === defaultState.id)
+        : undefined;
+      setSelectedStateId(defaultState?.id);
+      setMunicipalityId(defaultMuni?.id);
+      if (defaultState && defaultMuni) {
+        setLocationLabel(formatMunicipalityShort(defaultMuni.name, defaultState.code));
+      }
+    }
+
     setBio(profile.bio ?? '');
     setYearsExperience(String(profile.yearsExperience));
     setWhatsappPhone(profile.whatsappPhone ?? '');
@@ -162,13 +185,6 @@ export default function ProfileScreen() {
       );
     }
   }, [myProfileQuery.data, catalogs]);
-
-  const stateMunicipalities = useMemo(() => {
-    if (!catalogs || !selectedStateId) {
-      return [];
-    }
-    return catalogs.municipalities.filter((m) => m.stateId === selectedStateId);
-  }, [catalogs, selectedStateId]);
 
   const toggleInstrument = (instrumentId: number) => {
     setInstruments((prev) => {
@@ -332,7 +348,7 @@ export default function ProfileScreen() {
 
   if (myProfileQuery.isLoading) {
     return (
-      <ScreenContainer>
+      <ScreenContainer maxWidth={contentWidths.detail}>
         <View style={styles.scroll}>
           <GigCardSkeleton />
           <GigCardSkeleton />
@@ -342,16 +358,16 @@ export default function ProfileScreen() {
   }
 
   return (
-    <ScreenContainer>
+    <ScreenContainer maxWidth={contentWidths.detail}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.headerRow}>
-            <View>
-              <Text style={styles.title}>Mi perfil</Text>
-              <Text style={styles.subtitle}>{user?.email}</Text>
+            <View style={styles.flex}>
+              <Text style={[styles.title, { color: colors.textPrimary }]}>Mi perfil</Text>
+              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{user?.email}</Text>
             </View>
             <Badge
               label={myProfileQuery.data?.isProfileComplete ? 'Perfil completo' : 'Incompleto'}
@@ -363,15 +379,17 @@ export default function ProfileScreen() {
             <View
               style={[
                 styles.banner,
-                statusBanner.type === 'success' ? styles.bannerSuccess : styles.bannerError,
+                statusBanner.type === 'success'
+                  ? { backgroundColor: colors.successBg, borderColor: colors.successBorder }
+                  : { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
               ]}
             >
               <Text
                 style={[
                   styles.bannerText,
-                  statusBanner.type === 'success'
-                    ? styles.bannerTextSuccess
-                    : styles.bannerTextError,
+                  {
+                    color: statusBanner.type === 'success' ? colors.successText : colors.dangerText,
+                  },
                 ]}
               >
                 {statusBanner.text}
@@ -380,7 +398,53 @@ export default function ProfileScreen() {
           ) : null}
 
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Datos generales y contacto privado</Text>
+            <View style={styles.rowBetween}>
+              <View style={styles.flex}>
+                <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Apariencia</Text>
+                <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                  Elige entre Escenario oscuro o Terracota claro.
+                </Text>
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.segmented,
+                { backgroundColor: colors.chipBg, borderColor: colors.border },
+              ]}
+            >
+              {THEME_OPTIONS.map((opt) => {
+                const selected = mode === opt.value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => setMode(opt.value)}
+                    style={[
+                      styles.segmentBtn,
+                      selected && {
+                        backgroundColor: colors.card,
+                        borderColor: colors.borderStrong,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.segmentText,
+                        { color: selected ? colors.accent : colors.textSecondary },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Card>
+
+          <Card style={styles.card}>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Datos generales y contacto privado
+            </Text>
 
             <Input
               label="Nombre artístico o completo"
@@ -414,60 +478,58 @@ export default function ProfileScreen() {
             />
 
             <View style={styles.switchRow}>
-              <Text style={styles.label}>Cuento con instrumento propio</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>
+                Cuento con instrumento propio
+              </Text>
               <Switch
                 value={ownsInstrument}
                 onValueChange={setOwnsInstrument}
                 trackColor={{ false: colors.border, true: colors.accent }}
-                thumbColor={ownsInstrument ? colors.accentHover : colors.textSecondary}
+                thumbColor={ownsInstrument ? '#FFFFFF' : colors.textSecondary}
               />
             </View>
 
             <View style={styles.switchRow}>
-              <Text style={styles.label}>Cuento con transporte propio</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>
+                Cuento con transporte propio
+              </Text>
               <Switch
                 value={ownsTransportation}
                 onValueChange={setOwnsTransportation}
                 trackColor={{ false: colors.border, true: colors.accent }}
-                thumbColor={ownsTransportation ? colors.accentHover : colors.textSecondary}
+                thumbColor={ownsTransportation ? '#FFFFFF' : colors.textSecondary}
               />
             </View>
 
-            <Text style={styles.label}>Estado</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalChips}
-            >
-              {catalogs?.states.map((st) => (
-                <Chip
-                  key={st.id}
-                  label={st.name}
-                  selected={selectedStateId === st.id}
-                  onPress={() => {
-                    setSelectedStateId(st.id);
-                    const first = catalogs.municipalities.find((m) => m.stateId === st.id);
-                    setMunicipalityId(first?.id);
-                  }}
-                />
-              ))}
-            </ScrollView>
-
-            <Text style={styles.label}>Municipio / Ciudad</Text>
-            <View style={styles.wrapChips}>
-              {stateMunicipalities.map((muni) => (
-                <Chip
-                  key={muni.id}
-                  label={muni.name}
-                  selected={municipalityId === muni.id}
-                  onPress={() => setMunicipalityId(muni.id)}
-                />
-              ))}
+            <View style={styles.fieldBlock}>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>
+                Municipio / Ciudad
+              </Text>
+              <Pressable
+                onPress={() => setLocationModalOpen(true)}
+                style={[
+                  styles.locationSelector,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+              >
+                <Ionicons name="location-outline" size={18} color={colors.accent} />
+                <Text
+                  style={[
+                    styles.locationSelectorText,
+                    { color: locationLabel ? colors.textPrimary : colors.textMuted },
+                  ]}
+                >
+                  {locationLabel || 'Buscar municipio (ej. Coita, Tuxtla, CDMX)...'}
+                </Text>
+                <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+              </Pressable>
             </View>
           </Card>
 
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Instrumentos y nivel</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Instrumentos y nivel
+            </Text>
             <View style={styles.wrapChips}>
               {catalogs?.instruments.map((inst) => (
                 <Chip
@@ -485,9 +547,17 @@ export default function ProfileScreen() {
                 return null;
               }
               return (
-                <View key={item.instrumentId} style={styles.instrumentConfigBox}>
+                <View
+                  key={item.instrumentId}
+                  style={[
+                    styles.instrumentConfigBox,
+                    { backgroundColor: colors.chipBg, borderColor: colors.border },
+                  ]}
+                >
                   <View style={styles.rowBetween}>
-                    <Text style={styles.instrumentName}>{catalogInst.name}</Text>
+                    <Text style={[styles.instrumentName, { color: colors.textPrimary }]}>
+                      {catalogInst.name}
+                    </Text>
                     <Chip
                       label={item.isPrimary ? 'Principal ★' : 'Hacer principal'}
                       selected={item.isPrimary}
@@ -510,7 +580,9 @@ export default function ProfileScreen() {
           </Card>
 
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Géneros musicales</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Géneros musicales
+            </Text>
             <View style={styles.wrapChips}>
               {catalogs?.genres.map((genre) => (
                 <Chip
@@ -530,15 +602,23 @@ export default function ProfileScreen() {
           </Card>
 
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Enlaces de portafolio (audio / video)</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Enlaces de portafolio (audio / video)
+            </Text>
 
             {portfolioLinks.map((link, idx) => (
-              <View key={`${link.url}-${idx}`} style={styles.linkRow}>
+              <View
+                key={`${link.url}-${idx}`}
+                style={[
+                  styles.linkRow,
+                  { backgroundColor: colors.chipBg, borderColor: colors.border },
+                ]}
+              >
                 <View style={styles.flex}>
-                  <Text style={styles.instrumentName}>
+                  <Text style={[styles.instrumentName, { color: colors.textPrimary }]}>
                     {PORTFOLIO_PLATFORM_LABELS[link.platform]} · {link.label}
                   </Text>
-                  <Text style={styles.caption} numberOfLines={1}>
+                  <Text style={[styles.caption, { color: colors.textSecondary }]} numberOfLines={1}>
                     {link.url}
                   </Text>
                 </View>
@@ -587,7 +667,9 @@ export default function ProfileScreen() {
           />
 
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Disponibilidad semanal habitual</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Disponibilidad semanal habitual
+            </Text>
             {weeklySlots.map((slot) => (
               <View key={slot.dayOfWeek} style={styles.weeklyRow}>
                 <View style={styles.weeklyDayToggle}>
@@ -602,7 +684,9 @@ export default function ProfileScreen() {
                     }
                     trackColor={{ false: colors.border, true: colors.accent }}
                   />
-                  <Text style={styles.instrumentName}>{WEEKDAY_NAMES[slot.dayOfWeek]}</Text>
+                  <Text style={[styles.instrumentName, { color: colors.textPrimary }]}>
+                    {WEEKDAY_NAMES[slot.dayOfWeek]}
+                  </Text>
                 </View>
                 <View style={styles.weeklyTimes}>
                   <Input
@@ -616,7 +700,7 @@ export default function ProfileScreen() {
                     }
                     containerStyle={styles.timeInput}
                   />
-                  <Text style={styles.caption}>a</Text>
+                  <Text style={[styles.caption, { color: colors.textSecondary }]}>a</Text>
                   <Input
                     value={slot.endTime}
                     onChangeText={(txt) =>
@@ -641,15 +725,23 @@ export default function ProfileScreen() {
           </Card>
 
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Fechas bloqueadas</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Fechas bloqueadas
+            </Text>
 
             {blockedDatesQuery.data?.data.map((slot) => (
-              <View key={slot.id} style={styles.linkRow}>
+              <View
+                key={slot.id}
+                style={[
+                  styles.linkRow,
+                  { backgroundColor: colors.chipBg, borderColor: colors.border },
+                ]}
+              >
                 <View style={styles.flex}>
-                  <Text style={styles.instrumentName}>
+                  <Text style={[styles.instrumentName, tabularNums, { color: colors.textPrimary }]}>
                     {slot.startsAt.slice(0, 16).replace('T', ' ')} → {slot.endsAt.slice(11, 16)}
                   </Text>
-                  <Text style={styles.caption}>
+                  <Text style={[styles.caption, { color: colors.textSecondary }]}>
                     {slot.reason ??
                       (slot.source === 'GIG_ACCEPTED' ? 'Hueso confirmado' : 'Bloqueo manual')}
                   </Text>
@@ -705,6 +797,22 @@ export default function ProfileScreen() {
           />
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <LocationPickerModal
+        visible={locationModalOpen}
+        onClose={() => setLocationModalOpen(false)}
+        mode="select"
+        title="Tu ciudad o municipio base"
+        selectedStateId={selectedStateId}
+        selectedMunicipalityId={municipalityId}
+        onSelectLocation={(loc) => {
+          setSelectedStateId(loc.stateId);
+          setMunicipalityId(loc.municipalityId);
+          if (loc.municipalityName && loc.stateCode) {
+            setLocationLabel(formatMunicipalityShort(loc.municipalityName, loc.stateCode));
+          }
+        }}
+      />
     </ScreenContainer>
   );
 }
@@ -720,55 +828,72 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: spacing.md,
   },
   title: {
     ...typography.h1,
-    color: colors.textPrimary,
   },
   subtitle: {
     ...typography.caption,
-    color: colors.textSecondary,
   },
   banner: {
-    borderRadius: radii.md,
     borderWidth: 1,
+    borderRadius: radii.md,
     padding: spacing.md,
   },
-  bannerSuccess: {
-    backgroundColor: colors.successBg,
-    borderColor: colors.successBorder,
-  },
-  bannerError: {
-    backgroundColor: colors.dangerBg,
-    borderColor: colors.dangerBorder,
-  },
   bannerText: {
-    ...typography.caption,
-  },
-  bannerTextSuccess: {
-    color: colors.successText,
-  },
-  bannerTextError: {
-    color: colors.dangerText,
+    ...typography.captionStrong,
   },
   card: {
     gap: spacing.md,
   },
   sectionTitle: {
     ...typography.h3,
-    color: colors.accentHover,
+  },
+  segmented: {
+    flexDirection: 'row',
+    borderRadius: radii.md,
+    borderWidth: 1,
+    padding: 4,
+    gap: 4,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    alignItems: 'center',
+  },
+  segmentText: {
+    ...typography.captionStrong,
+  },
+  fieldBlock: {
+    gap: spacing.xs,
   },
   label: {
     ...typography.captionStrong,
-    color: colors.textSecondary,
+  },
+  caption: {
+    ...typography.caption,
   },
   switchRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  horizontalChips: {
-    gap: spacing.xs,
+  locationSelector: {
+    minHeight: 46,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  locationSelectorText: {
+    ...typography.body,
+    flex: 1,
   },
   wrapChips: {
     flexDirection: 'row',
@@ -776,32 +901,27 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   instrumentConfigBox: {
-    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
     borderRadius: radii.md,
     padding: spacing.md,
     gap: spacing.sm,
-  },
-  instrumentName: {
-    ...typography.bodyMedium,
-    color: colors.textPrimary,
   },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: spacing.sm,
+  },
+  instrumentName: {
+    ...typography.bodySemiBold,
   },
   linkRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    backgroundColor: colors.surfaceElevated,
+    gap: spacing.sm,
+    borderWidth: 1,
     borderRadius: radii.md,
     padding: spacing.md,
-  },
-  caption: {
-    ...typography.caption,
-    color: colors.textSecondary,
   },
   weeklyRow: {
     flexDirection: 'row',
@@ -813,10 +933,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
+    width: 100,
   },
   weeklyTimes: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'flex-end',
     gap: spacing.xs,
   },
   timeInput: {

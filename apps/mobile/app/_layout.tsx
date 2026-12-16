@@ -1,27 +1,53 @@
+import InstrumentSans400 from '../assets/fonts/InstrumentSans_400Regular.ttf';
+import InstrumentSans500 from '../assets/fonts/InstrumentSans_500Medium.ttf';
+import InstrumentSans600 from '../assets/fonts/InstrumentSans_600SemiBold.ttf';
+import PlusJakartaSans600 from '../assets/fonts/PlusJakartaSans_600SemiBold.ttf';
+import PlusJakartaSans700 from '../assets/fonts/PlusJakartaSans_700Bold.ttf';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
 import { Redirect, Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { BrandWordmark } from '../src/components/layout/BrandWordmark';
 import { AuthProvider, useAuth } from '../src/lib/auth-context';
-import { colors, spacing, typography } from '../src/theme/tokens';
+import { ThemeProvider, useTheme } from '../src/theme/theme-context';
+import { breakpoints, spacing, typography } from '../src/theme/tokens';
 
 function RootNavigator() {
   const { user, isHydrating } = useAuth();
+  const { colors, isDark } = useTheme();
+  const { width } = useWindowDimensions();
   const segments = useSegments();
 
-  if (isHydrating) {
+  const [fontsLoaded, fontError] = useFonts({
+    PlusJakartaSans_600SemiBold: PlusJakartaSans600,
+    PlusJakartaSans_700Bold: PlusJakartaSans700,
+    InstrumentSans_400Regular: InstrumentSans400,
+    InstrumentSans_500Medium: InstrumentSans500,
+    InstrumentSans_600SemiBold: InstrumentSans600,
+  });
+
+  const isDesktop = width >= breakpoints.desktop;
+  const segList: string[] = segments;
+  const inAuthGroup = segList[0] === '(auth)';
+  const inTabsFeed =
+    segList[0] === '(tabs)' && (segList[1] === undefined || segList[1] === 'index');
+  const usesEspressoMobileHeader = !isDark && !isDesktop && inTabsFeed;
+
+  if (isHydrating || (!fontsLoaded && !fontError)) {
     return (
-      <View style={styles.splash}>
-        <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.splashTitle}>Hueso</Text>
-        <Text style={styles.splashSubtitle}>Cargando tu sesión...</Text>
+      <View style={[styles.splash, { backgroundColor: colors.bg }]}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <BrandWordmark size="lg" />
+        <ActivityIndicator size="large" color={colors.accent} style={styles.spinner} />
+        <Text style={[styles.splashSubtitle, { color: colors.textSecondary }]}>
+          Cargando tu sesión...
+        </Text>
       </View>
     );
   }
-
-  const inAuthGroup = segments[0] === '(auth)';
 
   if (!user && !inAuthGroup) {
     return <Redirect href="/(auth)/login" />;
@@ -32,16 +58,19 @@ function RootNavigator() {
   }
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: colors.bg },
-      }}
-    >
-      <Stack.Screen name="(auth)" />
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="gig/[id]" />
-    </Stack>
+    <>
+      <StatusBar style={isDark || usesEspressoMobileHeader ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.bg },
+        }}
+      >
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="gig/[id]" />
+      </Stack>
+    </>
   );
 }
 
@@ -61,10 +90,11 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <StatusBar style="light" />
-          <RootNavigator />
-        </AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <RootNavigator />
+          </AuthProvider>
+        </ThemeProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
   );
@@ -73,18 +103,14 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   splash: {
     flex: 1,
-    backgroundColor: colors.bg,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  splashTitle: {
-    ...typography.h1,
-    color: colors.accentHover,
-    marginTop: spacing.xs,
+  spinner: {
+    marginTop: spacing.sm,
   },
   splashSubtitle: {
     ...typography.caption,
-    color: colors.textSecondary,
   },
 });

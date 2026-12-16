@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { loadEnv } from '../../config/env.js';
 import { createDatabase, type AppDatabase } from '../client.js';
 import { genres, instruments, municipalities, states } from '../schema/index.js';
@@ -34,6 +34,44 @@ export async function seedCatalogs(db: AppDatabase): Promise<SeedSummary> {
 
     const stateIdByCode = new Map(stateRows.map((row) => [row.code, row.id]));
 
+    // Preserve row IDs and FKs if legacy pre-INEGI slugs exist in an already-seeded DB
+    const legacySlugMigrations: Array<{
+      stateCode: string;
+      oldSlug: string;
+      newSlug: string;
+      newName: string;
+    }> = [
+      {
+        stateCode: 'CHP',
+        oldSlug: 'cintalapa',
+        newSlug: 'cintalapa-de-figueroa',
+        newName: 'Cintalapa de Figueroa',
+      },
+      { stateCode: 'TAB', oldSlug: 'villahermosa', newSlug: 'centro', newName: 'Centro' },
+      { stateCode: 'ROO', oldSlug: 'cancun', newSlug: 'benito-juarez', newName: 'Benito Juárez' },
+    ];
+
+    for (const migration of legacySlugMigrations) {
+      const stateId = stateIdByCode.get(migration.stateCode);
+      if (!stateId) continue;
+
+      const [existingTarget] = await tx
+        .select({ id: municipalities.id })
+        .from(municipalities)
+        .where(
+          and(eq(municipalities.stateId, stateId), eq(municipalities.slug, migration.newSlug)),
+        );
+
+      if (!existingTarget) {
+        await tx
+          .update(municipalities)
+          .set({ slug: migration.newSlug, name: migration.newName })
+          .where(
+            and(eq(municipalities.stateId, stateId), eq(municipalities.slug, migration.oldSlug)),
+          );
+      }
+    }
+
     const municipalityValues = SEED_MUNICIPALITIES.map((m) => {
       const stateId = stateIdByCode.get(m.stateCode);
       if (!stateId) {
@@ -43,14 +81,26 @@ export async function seedCatalogs(db: AppDatabase): Promise<SeedSummary> {
         stateId,
         name: m.name,
         slug: m.slug,
+        searchAliases: m.searchAliases,
         isPriority: m.isPriority,
       };
     });
 
-    await tx
-      .insert(municipalities)
-      .values(municipalityValues)
-      .onConflictDoNothing({ target: [municipalities.stateId, municipalities.slug] });
+    const CHUNK_SIZE = 500;
+    for (let i = 0; i < municipalityValues.length; i += CHUNK_SIZE) {
+      const chunk = municipalityValues.slice(i, i + CHUNK_SIZE);
+      await tx
+        .insert(municipalities)
+        .values(chunk)
+        .onConflictDoUpdate({
+          target: [municipalities.stateId, municipalities.slug],
+          set: {
+            name: sql`excluded.name`,
+            searchAliases: sql`excluded.search_aliases`,
+            isPriority: sql`excluded.is_priority`,
+          },
+        });
+    }
 
     await tx
       .insert(instruments)
@@ -75,12 +125,10 @@ export async function seedCatalogs(db: AppDatabase): Promise<SeedSummary> {
       )
       .onConflictDoNothing({ target: genres.slug });
 
-    const [statesCount, municipalitiesCount, instrumentsCount, genresCount] = await Promise.all([
-      tx.$count(states),
-      tx.$count(municipalities),
-      tx.$count(instruments),
-      tx.$count(genres),
-    ]);
+    const statesCount = await tx.$count(states);
+    const municipalitiesCount = await tx.$count(municipalities);
+    const instrumentsCount = await tx.$count(instruments);
+    const genresCount = await tx.$count(genres);
 
     return {
       statesTotal: statesCount,

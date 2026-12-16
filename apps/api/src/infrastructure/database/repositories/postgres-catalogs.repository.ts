@@ -5,7 +5,7 @@ import type {
   LocationsQuery,
   LocationsResponse,
 } from '@hueso/shared';
-import { and, asc, desc, eq, ilike, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
 import type { CatalogsRepository } from '../../../domain/ports/catalogs.repository.port.js';
 import type { AppDatabase } from '../client.js';
 import { genres, instruments, municipalities, states } from '../schema/index.js';
@@ -15,6 +15,17 @@ import {
   mapMunicipalityRow,
   mapStateRow,
 } from './repository-helpers.js';
+
+const ACCENTED_CHARS = 'áéíóúàèìòùäëïöüñÁÉÍÓÚÀÈÌÒÙÄËÏÖÜÑ';
+const UNACCENTED_CHARS = 'aeiouaeiouaeiounAEIOUAEIOUAEIOUN';
+
+function normalizeSearchTerm(term: string): string {
+  return term
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
 
 export class PostgresCatalogsRepository implements CatalogsRepository {
   constructor(private readonly db: AppDatabase) {}
@@ -41,36 +52,56 @@ export class PostgresCatalogsRepository implements CatalogsRepository {
       conditions.push(eq(municipalities.stateId, query.stateId));
     }
     if (query.search) {
-      conditions.push(ilike(municipalities.name, `%${query.search}%`));
+      const normalized = normalizeSearchTerm(query.search);
+      if (normalized.length > 0) {
+        const pattern = `%${normalized}%`;
+        conditions.push(
+          sql`(
+            translate(lower(${municipalities.name}), ${ACCENTED_CHARS}, ${UNACCENTED_CHARS}) LIKE ${pattern}
+            OR translate(lower(coalesce(${municipalities.searchAliases}, '')), ${ACCENTED_CHARS}, ${UNACCENTED_CHARS}) LIKE ${pattern}
+            OR ${municipalities.slug} LIKE ${pattern}
+          )`,
+        );
+      }
     }
+
+    const effectiveLimit = query.limit ?? (query.stateId !== undefined ? 600 : 150);
 
     const [stateRows, municipalityRows] = await Promise.all([
       this.db.select().from(states).orderBy(desc(states.isPriority), asc(states.name)),
       this.db
-        .select()
+        .select({ municipality: municipalities })
         .from(municipalities)
+        .innerJoin(states, eq(municipalities.stateId, states.id))
         .where(conditions.length > 0 ? and(...conditions) : undefined)
-        .orderBy(desc(municipalities.isPriority), asc(municipalities.name)),
+        .orderBy(desc(states.isPriority), desc(municipalities.isPriority), asc(municipalities.name))
+        .limit(effectiveLimit),
     ]);
 
     return {
       states: stateRows.map(mapStateRow),
-      municipalities: municipalityRows.map(mapMunicipalityRow),
+      municipalities: municipalityRows.map((row) => mapMunicipalityRow(row.municipality)),
     };
   }
 
   public async getBootstrap(): Promise<CatalogBootstrapResponse> {
-    const [instrumentList, genreList, locationData] = await Promise.all([
+    const [instrumentList, genreList, stateRows, priorityMunicipalities] = await Promise.all([
       this.listInstruments(),
       this.listGenres(),
-      this.listLocations({}),
+      this.db.select().from(states).orderBy(desc(states.isPriority), asc(states.name)),
+      this.db
+        .select({ municipality: municipalities })
+        .from(municipalities)
+        .innerJoin(states, eq(municipalities.stateId, states.id))
+        .where(eq(states.isPriority, true))
+        .orderBy(desc(municipalities.isPriority), asc(municipalities.name)),
     ]);
 
     return {
       instruments: instrumentList,
       genres: genreList,
-      states: locationData.states,
-      municipalities: locationData.municipalities,
+      states: stateRows.map(mapStateRow),
+      municipalities: priorityMunicipalities.map((row) => mapMunicipalityRow(row.municipality)),
     };
   }
 }

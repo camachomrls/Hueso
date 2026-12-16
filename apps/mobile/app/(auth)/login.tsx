@@ -1,19 +1,21 @@
-import { Ionicons } from '@expo/vector-icons';
 import { loginRequestSchema } from '@hueso/shared';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BrandWordmark } from '../../src/components/layout/BrandWordmark';
 import { Button } from '../../src/components/ui/Button';
 import { Card } from '../../src/components/ui/Card';
 import { Input } from '../../src/components/ui/Input';
 import { ScreenContainer } from '../../src/components/ui/ScreenContainer';
 import { ApiClientError } from '../../src/lib/api-client';
 import { useAuth } from '../../src/lib/auth-context';
-import { colors, radii, spacing, typography } from '../../src/theme/tokens';
+import { useTheme } from '../../src/theme/theme-context';
+import { contentWidths, radii, spacing, typography } from '../../src/theme/tokens';
 
 export default function LoginScreen() {
   const router = useRouter();
   const { signIn } = useAuth();
+  const { colors } = useTheme();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -54,28 +56,35 @@ export default function LoginScreen() {
   };
 
   return (
-    <ScreenContainer edges={['top', 'bottom', 'left', 'right']}>
+    <ScreenContainer maxWidth={contentWidths.auth} edges={['top', 'bottom', 'left', 'right']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.brandHeader}>
-            <View style={styles.logoMark}>
-              <Ionicons name="musical-notes" size={28} color={colors.accentHover} />
-            </View>
-            <Text style={styles.brandName}>Hueso</Text>
-            <Text style={styles.tagline}>
+            <BrandWordmark size="lg" />
+            <Text style={[styles.tagline, { color: colors.textSecondary }]}>
               Suplencias urgentes y toquines entre músicos en México.
             </Text>
           </View>
 
           <Card style={styles.formCard}>
-            <Text style={styles.formTitle}>Iniciar sesión</Text>
+            <Text style={[styles.formTitle, { color: colors.textPrimary }]}>Iniciar sesión</Text>
 
             {errorMsg ? (
-              <View style={styles.errorBanner}>
-                <Text style={styles.errorBannerText}>{errorMsg}</Text>
+              <View
+                style={[
+                  styles.errorBanner,
+                  {
+                    backgroundColor: colors.dangerBg,
+                    borderColor: colors.dangerBorder,
+                  },
+                ]}
+              >
+                <Text style={[styles.errorBannerText, { color: colors.dangerText }]}>
+                  {errorMsg}
+                </Text>
               </View>
             ) : null}
 
@@ -107,7 +116,9 @@ export default function LoginScreen() {
           </Card>
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>¿Aún no tienes cuenta?</Text>
+            <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+              ¿Aún no tienes cuenta?
+            </Text>
             <Button
               title="Crear cuenta de músico"
               variant="secondary"
@@ -132,25 +143,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  logoMark: {
-    width: 60,
-    height: 60,
-    borderRadius: radii.lg,
-    backgroundColor: colors.accentMuted,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandName: {
-    ...typography.h1,
-    fontSize: 32,
-    lineHeight: 38,
-    color: colors.textPrimary,
-  },
   tagline: {
     ...typography.body,
-    color: colors.textSecondary,
     textAlign: 'center',
   },
   formCard: {
@@ -158,25 +152,20 @@ const styles = StyleSheet.create({
   },
   formTitle: {
     ...typography.h2,
-    color: colors.textPrimary,
   },
   errorBanner: {
-    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: colors.dangerBorder,
     borderRadius: radii.md,
     padding: spacing.md,
   },
   errorBannerText: {
     ...typography.caption,
-    color: colors.dangerText,
   },
   footer: {
     gap: spacing.sm,
   },
   footerText: {
     ...typography.caption,
-    color: colors.textSecondary,
     textAlign: 'center',
   },
 });

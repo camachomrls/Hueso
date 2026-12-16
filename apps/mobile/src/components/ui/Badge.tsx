@@ -1,8 +1,9 @@
 import React from 'react';
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { colors, radii, spacing, typography } from '../../theme/tokens';
+import { useTheme } from '../../theme/theme-context';
+import { radii, spacing, typography } from '../../theme/tokens';
 
-export type BadgeTone = 'neutral' | 'urgent' | 'success' | 'danger' | 'accent';
+export type BadgeTone = 'neutral' | 'urgent' | 'success' | 'danger' | 'accent' | 'instrument';
 
 interface BadgeProps {
   label: string;
@@ -11,31 +12,37 @@ interface BadgeProps {
 }
 
 export function Badge({ label, tone = 'neutral', style }: BadgeProps) {
-  const toneStyle =
-    tone === 'urgent'
-      ? styles.urgent
-      : tone === 'success'
-        ? styles.success
-        : tone === 'danger'
-          ? styles.danger
-          : tone === 'accent'
-            ? styles.accent
-            : styles.neutral;
+  const { colors } = useTheme();
 
-  const textColor =
+  const toneColors =
     tone === 'urgent'
-      ? colors.urgentText
+      ? { bg: colors.urgentBg, border: colors.urgentBorder, text: colors.urgentText }
       : tone === 'success'
-        ? colors.successText
+        ? { bg: colors.successBg, border: colors.successBorder, text: colors.successText }
         : tone === 'danger'
-          ? colors.dangerText
+          ? { bg: colors.dangerBg, border: colors.dangerBorder, text: colors.dangerText }
           : tone === 'accent'
-            ? colors.accentHover
-            : colors.textSecondary;
+            ? { bg: colors.accentMuted, border: colors.accent, text: colors.accent }
+            : tone === 'instrument'
+              ? {
+                  bg: colors.instrumentBg,
+                  border: colors.instrumentBorder,
+                  text: colors.instrumentText,
+                }
+              : { bg: colors.chipBg, border: colors.border, text: colors.textSecondary };
 
   return (
-    <View style={[styles.base, toneStyle, style]}>
-      <Text style={[styles.text, { color: textColor }]}>{label}</Text>
+    <View
+      style={[
+        styles.base,
+        {
+          backgroundColor: toneColors.bg,
+          borderColor: toneColors.border,
+        },
+        style,
+      ]}
+    >
+      <Text style={[styles.text, { color: toneColors.text }]}>{label}</Text>
     </View>
   );
 }
@@ -48,28 +55,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignSelf: 'flex-start',
   },
-  neutral: {
-    backgroundColor: colors.surfaceElevated,
-    borderColor: colors.border,
-  },
-  urgent: {
-    backgroundColor: colors.urgentBg,
-    borderColor: colors.urgentBorder,
-  },
-  success: {
-    backgroundColor: colors.successBg,
-    borderColor: colors.successBorder,
-  },
-  danger: {
-    backgroundColor: colors.dangerBg,
-    borderColor: colors.dangerBorder,
-  },
-  accent: {
-    backgroundColor: colors.accentMuted,
-    borderColor: colors.accent,
-  },
   text: {
     ...typography.micro,
-    letterSpacing: 0.3,
   },
 });

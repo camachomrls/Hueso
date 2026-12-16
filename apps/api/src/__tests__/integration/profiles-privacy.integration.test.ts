@@ -158,4 +158,61 @@ describe('Catalogs, Profiles & Privacy integration (PostgreSQL)', () => {
     });
     expect(delRes.statusCode).toBe(204);
   });
+
+  it('serves 32 states, 124 Chiapas bootstrap municipalities, and accent-insensitive + alias location search', async () => {
+    const bootstrapRes = await app.inject({ method: 'GET', url: '/api/v1/catalogs/bootstrap' });
+    expect(bootstrapRes.statusCode).toBe(200);
+    const bootstrap = bootstrapRes.json();
+    expect(bootstrap.states).toHaveLength(32);
+    expect(bootstrap.municipalities).toHaveLength(124);
+
+    const coitaRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/catalogs/locations?search=coita',
+    });
+    expect(coitaRes.statusCode).toBe(200);
+    expect(coitaRes.json().municipalities).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'Ocozocoautla de Espinosa',
+          slug: 'ocozocoautla-de-espinosa',
+        }),
+      ]),
+    );
+
+    const sanCrisRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/catalogs/locations?search=san%20cris',
+    });
+    expect(sanCrisRes.statusCode).toBe(200);
+    expect(sanCrisRes.json().municipalities).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'San Cristóbal de las Casas',
+          slug: 'san-cristobal-de-las-casas',
+        }),
+      ]),
+    );
+
+    const tuxtlaRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/catalogs/locations?search=Tuxtla%20Gutierrez',
+    });
+    expect(tuxtlaRes.statusCode).toBe(200);
+    expect(tuxtlaRes.json().municipalities).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'Tuxtla Gutiérrez',
+          slug: 'tuxtla-gutierrez',
+        }),
+      ]),
+    );
+
+    const cdmxRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/catalogs/locations?search=CDMX',
+    });
+    expect(cdmxRes.statusCode).toBe(200);
+    expect(cdmxRes.json().municipalities.length).toBeGreaterThanOrEqual(10);
+  });
 });

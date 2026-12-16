@@ -7,7 +7,8 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
-import { colors, radii, spacing, typography } from '../../theme/tokens';
+import { useTheme } from '../../theme/theme-context';
+import { radii, spacing, typography } from '../../theme/tokens';
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -25,24 +26,30 @@ export function Input({
   style,
   ...rest
 }: InputProps) {
+  const { colors } = useTheme();
+
   return (
     <View style={[styles.wrapper, containerStyle]}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text> : null}
       <TextInput
         placeholderTextColor={colors.textMuted}
         multiline={multiline}
         style={[
           styles.input,
+          {
+            backgroundColor: colors.card,
+            borderColor: error ? colors.dangerBorder : colors.border,
+            color: colors.textPrimary,
+          },
           multiline && styles.multiline,
-          error ? styles.inputError : null,
           style,
         ]}
         {...rest}
       />
       {error ? (
-        <Text style={styles.error}>{error}</Text>
+        <Text style={[styles.error, { color: colors.dangerText }]}>{error}</Text>
       ) : helperText ? (
-        <Text style={styles.helper}>{helperText}</Text>
+        <Text style={[styles.helper, { color: colors.textMuted }]}>{helperText}</Text>
       ) : null}
     </View>
   );
@@ -54,17 +61,13 @@ const styles = StyleSheet.create({
   },
   label: {
     ...typography.captionStrong,
-    color: colors.textSecondary,
   },
   input: {
     minHeight: 46,
-    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    color: colors.textPrimary,
     ...typography.body,
   },
   multiline: {
@@ -72,15 +75,10 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
     paddingTop: spacing.md,
   },
-  inputError: {
-    borderColor: colors.dangerBorder,
-  },
   error: {
     ...typography.caption,
-    color: colors.dangerText,
   },
   helper: {
     ...typography.caption,
-    color: colors.textMuted,
   },
 });

@@ -66,6 +66,7 @@ export function mapMunicipalityRow(row: typeof municipalities.$inferSelect): Mun
     stateId: row.stateId,
     name: row.name,
     slug: row.slug,
+    searchAliases: row.searchAliases ?? null,
     isPriority: row.isPriority,
   };
 }

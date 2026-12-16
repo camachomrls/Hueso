@@ -1,21 +1,32 @@
+import { Ionicons } from '@expo/vector-icons';
 import { registerRequestSchema } from '@hueso/shared';
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { LocationPickerModal } from '../../src/components/LocationPickerModal';
+import { BrandWordmark } from '../../src/components/layout/BrandWordmark';
 import { Button } from '../../src/components/ui/Button';
 import { Card } from '../../src/components/ui/Card';
-import { Chip } from '../../src/components/ui/Chip';
 import { Input } from '../../src/components/ui/Input';
 import { ScreenContainer } from '../../src/components/ui/ScreenContainer';
 import { ApiClientError } from '../../src/lib/api-client';
 import { useAuth } from '../../src/lib/auth-context';
-import { useCatalogBootstrapQuery } from '../../src/lib/query-hooks';
-import { colors, radii, spacing, typography } from '../../src/theme/tokens';
+import { formatMunicipalityShort } from '../../src/lib/format';
+import { useTheme } from '../../src/theme/theme-context';
+import { contentWidths, radii, spacing, typography } from '../../src/theme/tokens';
 
 export default function RegisterScreen() {
   const router = useRouter();
   const { signUp } = useAuth();
-  const { data: catalogs } = useCatalogBootstrapQuery();
+  const { colors } = useTheme();
 
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -24,16 +35,12 @@ export default function RegisterScreen() {
   const [selectedMunicipalityId, setSelectedMunicipalityId] = useState<number | undefined>(
     undefined,
   );
+  const [selectedLocationLabel, setSelectedLocationLabel] = useState<string>('');
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
+
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
-
-  const priorityMunicipalities = useMemo(() => {
-    if (!catalogs) {
-      return [];
-    }
-    return catalogs.municipalities.slice(0, 8);
-  }, [catalogs]);
 
   const handleRegister = async () => {
     setErrorMsg(null);
@@ -75,24 +82,35 @@ export default function RegisterScreen() {
   };
 
   return (
-    <ScreenContainer edges={['top', 'bottom', 'left', 'right']}>
+    <ScreenContainer maxWidth={contentWidths.auth} edges={['top', 'bottom', 'left', 'right']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
-            <Text style={styles.title}>Crea tu cuenta en Hueso</Text>
-            <Text style={styles.subtitle}>
-              Con una sola cuenta puedes cubrir suplencias y también publicar huesos cuando te falte
-              un músico.
+            <BrandWordmark size="md" />
+            <Text style={[styles.title, { color: colors.textPrimary }]}>Crea tu cuenta</Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+              Con una sola cuenta puedes cubrir suplencias y publicar huesos cuando te falte un
+              músico.
             </Text>
           </View>
 
           <Card style={styles.formCard}>
             {errorMsg ? (
-              <View style={styles.errorBanner}>
-                <Text style={styles.errorBannerText}>{errorMsg}</Text>
+              <View
+                style={[
+                  styles.errorBanner,
+                  {
+                    backgroundColor: colors.dangerBg,
+                    borderColor: colors.dangerBorder,
+                  },
+                ]}
+              >
+                <Text style={[styles.errorBannerText, { color: colors.dangerText }]}>
+                  {errorMsg}
+                </Text>
               </View>
             ) : null}
 
@@ -133,25 +151,32 @@ export default function RegisterScreen() {
               helperText="Privado: solo se muestra cuando aceptas o te aceptan en un hueso."
             />
 
-            {priorityMunicipalities.length > 0 ? (
-              <View style={styles.muniSection}>
-                <Text style={styles.muniLabel}>Ciudad / municipio (opcional)</Text>
-                <View style={styles.muniChips}>
-                  {priorityMunicipalities.map((muni) => (
-                    <Chip
-                      key={muni.id}
-                      label={muni.name}
-                      selected={selectedMunicipalityId === muni.id}
-                      onPress={() =>
-                        setSelectedMunicipalityId(
-                          selectedMunicipalityId === muni.id ? undefined : muni.id,
-                        )
-                      }
-                    />
-                  ))}
-                </View>
-              </View>
-            ) : null}
+            <View style={styles.muniSection}>
+              <Text style={[styles.muniLabel, { color: colors.textSecondary }]}>
+                Ciudad / municipio (opcional)
+              </Text>
+              <Pressable
+                onPress={() => setLocationModalOpen(true)}
+                style={[
+                  styles.locationSelector,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Ionicons name="location-outline" size={18} color={colors.accent} />
+                <Text
+                  style={[
+                    styles.locationSelectorText,
+                    { color: selectedLocationLabel ? colors.textPrimary : colors.textMuted },
+                  ]}
+                >
+                  {selectedLocationLabel || 'Buscar tu municipio (ej. Coita, Tuxtla, CDMX)...'}
+                </Text>
+                <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+              </Pressable>
+            </View>
 
             <Button
               title="Registrarme"
@@ -167,6 +192,22 @@ export default function RegisterScreen() {
           />
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <LocationPickerModal
+        visible={locationModalOpen}
+        onClose={() => setLocationModalOpen(false)}
+        mode="select"
+        title="¿En qué municipio tocas?"
+        selectedMunicipalityId={selectedMunicipalityId}
+        onSelectLocation={(loc) => {
+          setSelectedMunicipalityId(loc.municipalityId);
+          if (loc.municipalityName && loc.stateCode) {
+            setSelectedLocationLabel(formatMunicipalityShort(loc.municipalityName, loc.stateCode));
+          } else {
+            setSelectedLocationLabel('');
+          }
+        }}
+      />
     </ScreenContainer>
   );
 }
@@ -177,6 +218,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     padding: spacing.lg,
     gap: spacing.lg,
+    justifyContent: 'center',
   },
   header: {
     gap: spacing.xs,
@@ -184,36 +226,39 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.h1,
-    color: colors.textPrimary,
+    marginTop: spacing.xs,
   },
   subtitle: {
     ...typography.body,
-    color: colors.textSecondary,
   },
   formCard: {
     gap: spacing.md,
   },
   errorBanner: {
-    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: colors.dangerBorder,
     borderRadius: radii.md,
     padding: spacing.md,
   },
   errorBannerText: {
     ...typography.caption,
-    color: colors.dangerText,
   },
   muniSection: {
     gap: spacing.xs,
   },
   muniLabel: {
     ...typography.captionStrong,
-    color: colors.textSecondary,
   },
-  muniChips: {
+  locationSelector: {
+    minHeight: 46,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  locationSelectorText: {
+    ...typography.body,
+    flex: 1,
   },
 });

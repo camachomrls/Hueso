@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, type ViewStyle } from 'react-native';
-import { colors, radii, spacing, typography } from '../../theme/tokens';
+import { useTheme } from '../../theme/theme-context';
+import { radii, spacing, typography } from '../../theme/tokens';
 
 interface ChipProps {
   label: string;
@@ -10,18 +11,28 @@ interface ChipProps {
 }
 
 export function Chip({ label, selected = false, onPress, style }: ChipProps) {
+  const { colors } = useTheme();
+
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       style={({ pressed }) => [
         styles.base,
-        selected ? styles.selected : styles.unselected,
+        selected
+          ? {
+              backgroundColor: colors.accentMuted,
+              borderColor: colors.accent,
+            }
+          : {
+              backgroundColor: colors.chipBg,
+              borderColor: colors.border,
+            },
         pressed && onPress ? styles.pressed : null,
         style,
       ]}
     >
-      <Text style={[styles.text, selected ? styles.textSelected : styles.textUnselected]}>
+      <Text style={[styles.text, { color: selected ? colors.accent : colors.textSecondary }]}>
         {label}
       </Text>
     </Pressable>
@@ -36,24 +47,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignSelf: 'flex-start',
   },
-  selected: {
-    backgroundColor: colors.accentMuted,
-    borderColor: colors.accent,
-  },
-  unselected: {
-    backgroundColor: colors.surfaceElevated,
-    borderColor: colors.border,
-  },
   pressed: {
     opacity: 0.8,
   },
   text: {
     ...typography.captionStrong,
-  },
-  textSelected: {
-    color: colors.accentHover,
-  },
-  textUnselected: {
-    color: colors.textSecondary,
   },
 });

@@ -20,7 +20,8 @@ import {
   useMyGigsQuery,
   useWithdrawApplicationMutation,
 } from '../../src/lib/query-hooks';
-import { colors, radii, spacing, typography } from '../../src/theme/tokens';
+import { useTheme } from '../../src/theme/theme-context';
+import { contentWidths, radii, spacing, tabularNums, typography } from '../../src/theme/tokens';
 
 type ActivityTab = 'applications' | 'gigs';
 
@@ -40,6 +41,7 @@ function applicationTone(status: MyApplicationDto['status']): BadgeTone {
 
 export default function ActivityScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const [activeTab, setActiveTab] = useState<ActivityTab>('applications');
 
   const myAppsQuery = useMyApplicationsQuery({ page: 1, pageSize: 30 });
@@ -50,15 +52,17 @@ export default function ActivityScreen() {
     <Card onPress={() => router.push(`/gig/${item.gigId}`)}>
       <View style={styles.rowBetween}>
         <Badge label={APPLICATION_STATUS_LABELS[item.status]} tone={applicationTone(item.status)} />
-        <Text style={styles.pay}>{formatMxn(item.gig.estimatedPayMxn)}</Text>
+        <Text style={[styles.pay, { color: colors.accent }]}>
+          {formatMxn(item.gig.estimatedPayMxn)}
+        </Text>
       </View>
 
-      <Text style={styles.cardTitle}>{item.gig.title}</Text>
-      <Text style={styles.meta}>
+      <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{item.gig.title}</Text>
+      <Text style={[styles.meta, tabularNums, { color: colors.textSecondary }]}>
         {formatGigDate(item.gig.eventDate)} · {item.gig.startTime} – {item.gig.endTime} ·{' '}
         {item.gig.municipality.name}
       </Text>
-      <Text style={styles.meta}>
+      <Text style={[styles.meta, { color: colors.textSecondary }]}>
         Organiza: {item.gig.organizerDisplayName} · Estado del hueso:{' '}
         {GIG_STATUS_LABELS[item.gig.status]}
       </Text>
@@ -88,12 +92,12 @@ export default function ActivityScreen() {
       gig={item}
       onPress={() => router.push(`/gig/${item.id}`)}
       extraFooter={
-        <View style={styles.organizerFooter}>
+        <View style={[styles.organizerFooter, { borderTopColor: colors.border }]}>
           <Badge
             label={`${item.pendingCount} ${item.pendingCount === 1 ? 'postulante pendiente' : 'postulantes pendientes'}`}
             tone={item.pendingCount > 0 ? 'accent' : 'neutral'}
           />
-          <Text style={styles.manageHint}>Gestionar →</Text>
+          <Text style={[styles.manageHint, { color: colors.accent }]}>Gestionar →</Text>
         </View>
       }
     />
@@ -104,25 +108,47 @@ export default function ActivityScreen() {
     activeTab === 'applications' ? myAppsQuery.isRefetching : myGigsQuery.isRefetching;
 
   return (
-    <ScreenContainer>
+    <ScreenContainer maxWidth={contentWidths.detail}>
       <View style={styles.header}>
-        <Text style={styles.title}>Mi actividad</Text>
-        <View style={styles.segmented}>
+        <View>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>Mi actividad</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Seguimiento de tus postulaciones y huesos publicados
+          </Text>
+        </View>
+
+        <View
+          style={[styles.segmented, { backgroundColor: colors.card, borderColor: colors.border }]}
+        >
           <Pressable
             onPress={() => setActiveTab('applications')}
-            style={[styles.segmentBtn, activeTab === 'applications' && styles.segmentActive]}
+            style={[
+              styles.segmentBtn,
+              activeTab === 'applications' && { backgroundColor: colors.accentMuted },
+            ]}
           >
             <Text
-              style={[styles.segmentText, activeTab === 'applications' && styles.segmentTextActive]}
+              style={[
+                styles.segmentText,
+                { color: activeTab === 'applications' ? colors.accent : colors.textSecondary },
+              ]}
             >
               Mis postulaciones
             </Text>
           </Pressable>
           <Pressable
             onPress={() => setActiveTab('gigs')}
-            style={[styles.segmentBtn, activeTab === 'gigs' && styles.segmentActive]}
+            style={[
+              styles.segmentBtn,
+              activeTab === 'gigs' && { backgroundColor: colors.accentMuted },
+            ]}
           >
-            <Text style={[styles.segmentText, activeTab === 'gigs' && styles.segmentTextActive]}>
+            <Text
+              style={[
+                styles.segmentText,
+                { color: activeTab === 'gigs' ? colors.accent : colors.textSecondary },
+              ]}
+            >
               Mis huesos
             </Text>
           </Pressable>
@@ -188,40 +214,32 @@ export default function ActivityScreen() {
 const styles = StyleSheet.create({
   header: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
+    paddingTop: spacing.lg,
     paddingBottom: spacing.sm,
     gap: spacing.md,
   },
   title: {
     ...typography.h1,
-    color: colors.textPrimary,
+  },
+  subtitle: {
+    ...typography.caption,
+    marginTop: 2,
   },
   segmented: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.border,
     padding: 4,
     gap: 4,
   },
   segmentBtn: {
     flex: 1,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.sm + 2,
     borderRadius: radii.sm,
     alignItems: 'center',
   },
-  segmentActive: {
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
   segmentText: {
     ...typography.captionStrong,
-    color: colors.textMuted,
-  },
-  segmentTextActive: {
-    color: colors.accentHover,
   },
   listContent: {
     padding: spacing.lg,
@@ -232,30 +250,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: spacing.sm,
   },
   pay: {
-    ...typography.h3,
-    color: colors.accentHover,
+    ...typography.price,
   },
   cardTitle: {
-    ...typography.h2,
-    color: colors.textPrimary,
+    ...typography.h3,
   },
   meta: {
     ...typography.caption,
-    color: colors.textSecondary,
   },
   organizerFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: spacing.xs,
-    paddingTop: spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: colors.border,
+    paddingTop: spacing.sm,
+    marginTop: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
   manageHint: {
     ...typography.captionStrong,
-    color: colors.accentHover,
   },
 });
