@@ -1,0 +1,36 @@
+import { z } from 'zod';
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    HOST: z.string().default('0.0.0.0'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    DATABASE_URL: z.string().min(1).default('postgresql://postgres:postgres@localhost:5432/hueso'),
+    JWT_ACCESS_SECRET: z.string().min(16).default('dev-only-change-before-production-secret'),
+    JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+    CORS_ORIGIN: z.string().default('http://localhost:8081,http://localhost:19006'),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+  })
+  .superRefine((env, ctx) => {
+    if (
+      env.NODE_ENV === 'production' &&
+      (env.JWT_ACCESS_SECRET.includes('dev-only') ||
+        env.JWT_ACCESS_SECRET.includes('replace-with') ||
+        env.JWT_ACCESS_SECRET.length < 32)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['JWT_ACCESS_SECRET'],
+        message: 'JWT_ACCESS_SECRET must be a strong secret (>= 32 chars) in production.',
+      });
+    }
+  });
+
+export type AppEnv = z.infer<typeof envSchema>;
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
+  return envSchema.parse(source);
+}

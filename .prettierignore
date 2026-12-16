@@ -1,0 +1,7 @@
+node_modules
+dist
+apps/api/drizzle
+pnpm-lock.yaml
+coverage
+.expo
+*.tsbuildinfo

@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import {
+  APPLICATION_STATUSES,
+  createGigRequestSchema,
+  hasStrictTimeOverlap,
+  normalizeMexicanWhatsappPhone,
+  revokeApplicationRequestSchema,
+  updateMyProfileRequestSchema,
+  whatsappPhoneSchema,
+} from '../index.js';
+
+describe('@hueso/shared contracts', () => {
+  it('normalizes 10-digit and +52 Mexican WhatsApp numbers cleanly', () => {
+    expect(normalizeMexicanWhatsappPhone('961-123-4567')).toBe('529611234567');
+    expect(normalizeMexicanWhatsappPhone('+52 1 961 123 4567')).toBe('529611234567');
+    expect(whatsappPhoneSchema.parse('961 234 5678')).toBe('529612345678');
+    expect(() => whatsappPhoneSchema.parse('12345')).toThrow();
+  });
+
+  it('uses strict half-open interval overlap so back-to-back gigs are allowed', () => {
+    // Back-to-back: 16:00-20:00 and 20:00-00:00 -> NO conflict
+    expect(
+      hasStrictTimeOverlap(
+        '2026-12-20T16:00:00-06:00',
+        '2026-12-20T20:00:00-06:00',
+        '2026-12-20T20:00:00-06:00',
+        '2026-12-21T00:00:00-06:00',
+      ),
+    ).toBe(false);
+
+    // Adjacent in reverse order -> NO conflict
+    expect(
+      hasStrictTimeOverlap(
+        '2026-12-20T20:00:00-06:00',
+        '2026-12-21T00:00:00-06:00',
+        '2026-12-20T16:00:00-06:00',
+        '2026-12-20T20:00:00-06:00',
+      ),
+    ).toBe(false);
+
+    // Overlapping by 1 minute -> CONFLICT
+    expect(
+      hasStrictTimeOverlap(
+        '2026-12-20T16:00:00-06:00',
+        '2026-12-20T20:01:00-06:00',
+        '2026-12-20T20:00:00-06:00',
+        '2026-12-21T00:00:00-06:00',
+      ),
+    ).toBe(true);
+  });
+
+  it('enforces single primary instrument and HTTPS portfolio links on profile updates', () => {
+    const valid = updateMyProfileRequestSchema.safeParse({
+      displayName: 'Carlos Marimba',
+      municipalityId: 1,
+      bio: 'Marimbista profesional en Tuxtla Gutiérrez.',
+      yearsExperience: 8,
+      whatsappPhone: '9611112233',
+      ownsInstrument: true,
+      ownsTransportation: true,
+      instruments: [
+        { instrumentId: 1, proficiencyLevel: 'PRO', isPrimary: true },
+        { instrumentId: 2, proficiencyLevel: 'INTERMEDIATE', isPrimary: false },
+      ],
+      genreIds: [1, 3],
+      portfolioLinks: [
+        {
+          platform: 'YOUTUBE',
+          label: 'En vivo San Cristóbal',
+          url: 'https://youtube.com/watch?v=abc123',
+        },
+      ],
+    });
+    expect(valid.success).toBe(true);
+
+    const missingPrimary = updateMyProfileRequestSchema.safeParse({
+      displayName: 'Carlos Marimba',
+      municipalityId: 1,
+      yearsExperience: 8,
+      ownsInstrument: true,
+      ownsTransportation: false,
+      instruments: [{ instrumentId: 1, proficiencyLevel: 'PRO', isPrimary: false }],
+      genreIds: [1],
+      portfolioLinks: [],
+    });
+    expect(missingPrimary.success).toBe(false);
+
+    const insecureUrl = updateMyProfileRequestSchema.safeParse({
+      displayName: 'Carlos Marimba',
+      municipalityId: 1,
+      yearsExperience: 8,
+      ownsInstrument: true,
+      ownsTransportation: false,
+      instruments: [],
+      genreIds: [],
+      portfolioLinks: [
+        {
+          platform: 'INSTAGRAM',
+          label: 'IG',
+          url: 'http://instagram.com/carlos',
+        },
+      ],
+    });
+    expect(insecureUrl.success).toBe(false);
+  });
+
+  it('validates gig creation and accepted-musician revoke payloads', () => {
+    expect(APPLICATION_STATUSES).toContain('REVOKED');
+    expect(revokeApplicationRequestSchema.parse({})).toEqual({ reopenGig: true });
+
+    const validGig = createGigRequestSchema.safeParse({
+      title: 'Suplencia urgente de marimba',
+      municipalityId: 1,
+      eventDate: '2026-12-24',
+      startTime: '20:00',
+      endTime: '02:00',
+      estimatedPayMxn: 2500,
+      dressCode: 'REGIONAL',
+      isUrgent: true,
+      instrumentIds: [1],
+      primaryInstrumentId: 1,
+      genreIds: [1],
+    });
+    expect(validGig.success).toBe(true);
+  });
+});
