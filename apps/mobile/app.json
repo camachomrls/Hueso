@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Hueso",
+    "slug": "hueso",
+    "version": "0.1.0",
+    "scheme": "hueso",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#14100E",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "mx.hueso.app"
+    },
+    "android": {
+      "package": "mx.hueso.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#14100E"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": ["expo-router", "expo-secure-store", "expo-status-bar"],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

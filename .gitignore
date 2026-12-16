@@ -3,6 +3,7 @@ dist
 .env
 .env.local
 .expo
+web-build
 coverage
 *.tsbuildinfo
 .DS_Store

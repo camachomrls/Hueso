@@ -1,0 +1,224 @@
+import type {
+  ApplicationDecisionRequest,
+  CreateApplicationRequest,
+  CreateBlockedDateRequest,
+  CreateGigRequest,
+  ListApplicationsQuery,
+  ListGigsQuery,
+  ListMyGigsQuery,
+  RevokeApplicationRequest,
+  UpdateGigStatusRequest,
+  UpdateMyProfileRequest,
+  UpdateWeeklyAvailabilityRequest,
+} from '@hueso/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { applicationsApi, catalogsApi, gigsApi, profilesApi } from './api-client';
+import { useAuth } from './auth-context';
+
+export const queryKeys = {
+  catalogs: ['catalogs', 'bootstrap'] as const,
+  gigsFeed: (filters: Partial<ListGigsQuery>) => ['gigs', 'feed', filters] as const,
+  myGigs: (filters: Partial<ListMyGigsQuery>) => ['gigs', 'mine', filters] as const,
+  gigDetail: (gigId: string) => ['gigs', 'detail', gigId] as const,
+  gigApplications: (gigId: string) => ['applications', 'gig', gigId] as const,
+  myApplications: (filters: Partial<ListApplicationsQuery>) =>
+    ['applications', 'mine', filters] as const,
+  myProfile: ['profiles', 'me'] as const,
+  blockedDates: ['profiles', 'me', 'blocked'] as const,
+};
+
+export function useCatalogBootstrapQuery() {
+  return useQuery({
+    queryKey: queryKeys.catalogs,
+    queryFn: catalogsApi.bootstrap,
+    staleTime: 30 * 60 * 1000,
+  });
+}
+
+export function useGigsFeedQuery(filters: Partial<ListGigsQuery>) {
+  return useQuery({
+    queryKey: queryKeys.gigsFeed(filters),
+    queryFn: () => gigsApi.list(filters),
+  });
+}
+
+export function useMyGigsQuery(filters: Partial<ListMyGigsQuery> = {}) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.myGigs(filters),
+    queryFn: () => gigsApi.mine(filters),
+    enabled: Boolean(user),
+  });
+}
+
+export function useGigDetailQuery(gigId: string) {
+  return useQuery({
+    queryKey: queryKeys.gigDetail(gigId),
+    queryFn: () => gigsApi.detail(gigId),
+    enabled: Boolean(gigId),
+  });
+}
+
+export function useGigApplicationsQuery(gigId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.gigApplications(gigId),
+    queryFn: () => applicationsApi.listForGig(gigId),
+    enabled: Boolean(gigId) && enabled,
+  });
+}
+
+export function useMyApplicationsQuery(filters: Partial<ListApplicationsQuery> = {}) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.myApplications(filters),
+    queryFn: () => applicationsApi.mine(filters),
+    enabled: Boolean(user),
+  });
+}
+
+export function useMyProfileQuery() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.myProfile,
+    queryFn: profilesApi.getMe,
+    enabled: Boolean(user),
+  });
+}
+
+export function useBlockedDatesQuery() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.blockedDates,
+    queryFn: () => profilesApi.listBlockedDates(),
+    enabled: Boolean(user),
+  });
+}
+
+export function useCreateGigMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateGigRequest) => gigsApi.create(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['gigs'] });
+    },
+  });
+}
+
+export function useUpdateGigStatusMutation(gigId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateGigStatusRequest) => gigsApi.updateStatus(gigId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gigDetail(gigId) });
+      void queryClient.invalidateQueries({ queryKey: ['gigs'] });
+      void queryClient.invalidateQueries({ queryKey: ['applications'] });
+    },
+  });
+}
+
+export function useApplyToGigMutation(gigId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateApplicationRequest) => applicationsApi.apply(gigId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gigDetail(gigId) });
+      void queryClient.invalidateQueries({ queryKey: ['gigs', 'feed'] });
+      void queryClient.invalidateQueries({ queryKey: ['applications', 'mine'] });
+    },
+  });
+}
+
+export function useWithdrawApplicationMutation(gigId?: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (applicationId: string) => applicationsApi.withdraw(applicationId),
+    onSuccess: () => {
+      if (gigId) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.gigDetail(gigId) });
+      }
+      void queryClient.invalidateQueries({ queryKey: ['applications'] });
+      void queryClient.invalidateQueries({ queryKey: ['gigs'] });
+    },
+  });
+}
+
+export function useDecideApplicationMutation(gigId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      applicationId,
+      decision,
+    }: {
+      applicationId: string;
+      decision: ApplicationDecisionRequest['decision'];
+    }) => applicationsApi.decide(applicationId, { decision }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gigDetail(gigId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gigApplications(gigId) });
+      void queryClient.invalidateQueries({ queryKey: ['gigs'] });
+      void queryClient.invalidateQueries({ queryKey: ['applications'] });
+    },
+  });
+}
+
+export function useRevokeApplicationMutation(gigId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      applicationId,
+      body,
+    }: {
+      applicationId: string;
+      body?: RevokeApplicationRequest;
+    }) => applicationsApi.revoke(applicationId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gigDetail(gigId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gigApplications(gigId) });
+      void queryClient.invalidateQueries({ queryKey: ['gigs'] });
+      void queryClient.invalidateQueries({ queryKey: ['applications'] });
+    },
+  });
+}
+
+export function useUpdateMyProfileMutation() {
+  const queryClient = useQueryClient();
+  const { refreshUser } = useAuth();
+  return useMutation({
+    mutationFn: (body: UpdateMyProfileRequest) => profilesApi.updateMe(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myProfile });
+      void refreshUser();
+    },
+  });
+}
+
+export function useUpdateWeeklyAvailabilityMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateWeeklyAvailabilityRequest) =>
+      profilesApi.updateWeeklyAvailability(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myProfile });
+    },
+  });
+}
+
+export function useCreateBlockedDateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateBlockedDateRequest) => profilesApi.createBlockedDate(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.blockedDates });
+    },
+  });
+}
+
+export function useDeleteBlockedDateMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (slotId: string) => profilesApi.deleteBlockedDate(slotId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.blockedDates });
+    },
+  });
+}

@@ -15,6 +15,9 @@
     "format:check": "prettier --check .",
     "test": "pnpm -r test",
     "dev:api": "pnpm --filter @hueso/api dev",
+    "dev:mobile": "pnpm --filter @hueso/mobile start",
+    "dev:web": "pnpm --filter @hueso/mobile web",
+    "export:web": "pnpm --filter @hueso/mobile export:web",
     "db:generate": "pnpm --filter @hueso/api db:generate",
     "db:migrate": "pnpm --filter @hueso/api db:migrate",
     "db:seed": "pnpm --filter @hueso/api db:seed"

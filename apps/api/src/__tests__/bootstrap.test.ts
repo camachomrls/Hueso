@@ -19,6 +19,18 @@ describe('API bootstrap', () => {
     expect(body.db).toBe('up');
     expect(typeof body.timestamp).toBe('string');
 
+    const preflight = await app.inject({
+      method: 'OPTIONS',
+      url: '/health',
+      headers: {
+        origin: 'http://localhost:8081',
+        'access-control-request-method': 'PATCH',
+        'access-control-request-headers': 'authorization,content-type',
+      },
+    });
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe('http://localhost:8081');
+
     await app.close();
   });
 

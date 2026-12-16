@@ -9,12 +9,27 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/drizzle/**',
       '**/.expo/**',
+      '**/web-build/**',
       '**/coverage/**',
       '**/*.tsbuildinfo',
     ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    files: ['**/*.config.js', '**/*.config.cjs'],
+    languageOptions: {
+      globals: {
+        module: 'readonly',
+        require: 'readonly',
+        __dirname: 'readonly',
+        process: 'readonly',
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
   {
     rules: {
       '@typescript-eslint/no-unused-vars': [
