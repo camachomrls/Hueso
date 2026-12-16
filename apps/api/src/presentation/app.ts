@@ -1,5 +1,6 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { ERROR_CODES } from '@hueso/shared';
@@ -16,6 +17,7 @@ import {
   GigsService,
   ProfilesService,
 } from '../application/index.js';
+import type { EmailSender } from '../domain/ports/email-sender.port.js';
 import type { AppEnv } from '../infrastructure/config/env.js';
 import type { AppDatabase } from '../infrastructure/database/client.js';
 import { PostgresApplicationsRepository } from '../infrastructure/database/repositories/postgres-applications.repository.js';
@@ -23,6 +25,8 @@ import { PostgresAuthRepository } from '../infrastructure/database/repositories/
 import { PostgresCatalogsRepository } from '../infrastructure/database/repositories/postgres-catalogs.repository.js';
 import { PostgresGigsRepository } from '../infrastructure/database/repositories/postgres-gigs.repository.js';
 import { PostgresProfilesRepository } from '../infrastructure/database/repositories/postgres-profiles.repository.js';
+import { ConsoleEmailSender } from '../infrastructure/email/console-email-sender.js';
+import { ResendEmailSender } from '../infrastructure/email/resend-email-sender.js';
 import { Argon2PasswordHasher } from '../infrastructure/security/argon2-password-hasher.js';
 import { JwtTokenService } from '../infrastructure/security/jwt-token-service.js';
 import { registerErrorHandlers } from './error-handler.js';
@@ -38,6 +42,7 @@ export interface BuildAppOptions {
   env: AppEnv;
   db?: AppDatabase;
   checkDbHealth: () => Promise<boolean>;
+  emailSender?: EmailSender;
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
@@ -59,7 +64,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   const allowedOrigins = options.env.CORS_ORIGIN.split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
   await app.register(cors, {
@@ -68,6 +73,20 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: true,
   });
+
+  if (options.env.NODE_ENV !== 'test') {
+    await app.register(rateLimit, {
+      global: true,
+      max: 120,
+      timeWindow: '1 minute',
+      errorResponseBuilder: () => ({
+        error: {
+          code: ERROR_CODES.RATE_LIMITED,
+          message: 'Demasiadas solicitudes. Intenta de nuevo en un momento.',
+        },
+      }),
+    });
+  }
 
   await registerAuthPlugin(app, {
     secret: options.env.JWT_ACCESS_SECRET,
@@ -119,11 +138,22 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     const passwordHasher = new Argon2PasswordHasher();
     const tokenService = new JwtTokenService((payload) => app.jwt.sign(payload));
 
+    const emailSender =
+      options.emailSender ??
+      (options.env.RESEND_API_KEY
+        ? new ResendEmailSender({
+            apiKey: options.env.RESEND_API_KEY,
+            from: options.env.EMAIL_FROM,
+          })
+        : new ConsoleEmailSender());
+
     const authService = new AuthService(
       new PostgresAuthRepository(options.db),
       passwordHasher,
       tokenService,
       options.env.REFRESH_TOKEN_TTL_DAYS,
+      emailSender,
+      options.env.WEB_APP_URL,
     );
     const catalogsService = new CatalogsService(new PostgresCatalogsRepository(options.db));
     const profilesService = new ProfilesService(new PostgresProfilesRepository(options.db));

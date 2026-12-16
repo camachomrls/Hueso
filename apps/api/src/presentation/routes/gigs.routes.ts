@@ -6,6 +6,7 @@ import {
   listGigsQuerySchema,
   listMyGigsQuerySchema,
   myGigSummarySchema,
+  updateGigSchema,
   updateGigStatusRequestSchema,
   uuidSchema,
 } from '@hueso/shared';
@@ -103,6 +104,32 @@ export async function registerGigsRoutes(
     async (request, reply) => {
       const gig = await gigsService.getGigDetail(request.params.gigId, request.authUser?.userId);
       return reply.status(200).send(gig);
+    },
+  );
+
+  typedApp.patch(
+    '/api/v1/gigs/:gigId',
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ['Gigs'],
+        summary: 'Edit an open gig ("hueso")',
+        security: [{ bearerAuth: [] }],
+        params: z.object({ gigId: uuidSchema }),
+        body: updateGigSchema,
+        response: {
+          200: gigDetailSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const authUser = getRequiredAuthUser(request);
+      const updated = await gigsService.updateGig({
+        gigId: request.params.gigId,
+        organizerUserId: authUser.userId,
+        input: request.body,
+      });
+      return reply.status(200).send(updated);
     },
   );
 

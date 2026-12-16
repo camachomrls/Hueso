@@ -9,19 +9,28 @@ import {
 } from '@hueso/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ResponsiveShell } from '../../src/components/layout/ResponsiveShell';
-import { Badge, type BadgeTone } from '../../src/components/ui/Badge';
-import { Button } from '../../src/components/ui/Button';
-import { Card } from '../../src/components/ui/Card';
-import { Chip } from '../../src/components/ui/Chip';
-import { EmptyState } from '../../src/components/ui/EmptyState';
-import { Input } from '../../src/components/ui/Input';
-import { ScreenContainer } from '../../src/components/ui/ScreenContainer';
-import { GigCardSkeleton } from '../../src/components/ui/Skeleton';
-import { WhatsappRequiredBanner } from '../../src/components/ui/WhatsappRequiredBanner';
-import { ApiClientError } from '../../src/lib/api-client';
-import { useAuth } from '../../src/lib/auth-context';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { ResponsiveShell } from '../../../src/components/layout/ResponsiveShell';
+import { Badge, type BadgeTone } from '../../../src/components/ui/Badge';
+import { Button } from '../../../src/components/ui/Button';
+import { Card } from '../../../src/components/ui/Card';
+import { Chip } from '../../../src/components/ui/Chip';
+import { EmptyState } from '../../../src/components/ui/EmptyState';
+import { Input } from '../../../src/components/ui/Input';
+import { ScreenContainer } from '../../../src/components/ui/ScreenContainer';
+import { GigCardSkeleton } from '../../../src/components/ui/Skeleton';
+import { WhatsappRequiredBanner } from '../../../src/components/ui/WhatsappRequiredBanner';
+import { ApiClientError } from '../../../src/lib/api-client';
+import { useAuth } from '../../../src/lib/auth-context';
 import {
   formatGigDate,
   formatGigTimeRange,
@@ -30,7 +39,7 @@ import {
   getInitials,
   getTodayIsoDate,
   openExternalUrl,
-} from '../../src/lib/format';
+} from '../../../src/lib/format';
 import {
   useApplyToGigMutation,
   useDecideApplicationMutation,
@@ -39,9 +48,9 @@ import {
   useRevokeApplicationMutation,
   useUpdateGigStatusMutation,
   useWithdrawApplicationMutation,
-} from '../../src/lib/query-hooks';
-import { useTheme } from '../../src/theme/theme-context';
-import { contentWidths, radii, spacing, tabularNums, typography } from '../../src/theme/tokens';
+} from '../../../src/lib/query-hooks';
+import { useTheme } from '../../../src/theme/theme-context';
+import { contentWidths, radii, spacing, tabularNums, typography } from '../../../src/theme/tokens';
 
 function appBadgeTone(status: OrganizerApplicationDto['status']): BadgeTone {
   switch (status) {
@@ -80,6 +89,7 @@ export default function GigDetailScreen() {
   const [pitchNote, setPitchNote] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [showWhatsappGate, setShowWhatsappGate] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     if (gig && selectedInstrumentId === undefined) {
@@ -89,6 +99,45 @@ export default function GigDetailScreen() {
       }
     }
   }, [gig, selectedInstrumentId]);
+
+  const handleShare = async () => {
+    if (!gig) {
+      return;
+    }
+    setShareFeedback(null);
+    const gigUrl =
+      Platform.OS === 'web' && typeof window !== 'undefined'
+        ? `${window.location.origin}/gig/${gig.id}`
+        : `https://hueso.app/gig/${gig.id}`;
+
+    const shareMessage = `Suplencia en Hueso: ${gig.title} · ${formatGigDate(gig.eventDate)} · ${formatMxn(gig.estimatedPayMxn)} en ${formatMunicipalityShort(gig.municipality.name, gig.state.code)}. Postúlate aquí: ${gigUrl}`;
+
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
+        if (typeof navigator.share === 'function') {
+          await navigator.share({
+            title: `Hueso: ${gig.title}`,
+            text: shareMessage,
+            url: gigUrl,
+          });
+          return;
+        }
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(shareMessage);
+          setShareFeedback('¡Enlace copiado!');
+          setTimeout(() => setShareFeedback(null), 2500);
+          return;
+        }
+      }
+      await Share.share({
+        message: shareMessage,
+        url: gigUrl,
+        title: gig.title,
+      });
+    } catch {
+      // Ignore user cancellation
+    }
+  };
 
   const handleApply = async () => {
     setActionError(null);
@@ -187,18 +236,37 @@ export default function GigDetailScreen() {
             <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
             <Text style={[styles.backText, { color: colors.textPrimary }]}>Volver</Text>
           </Pressable>
-          <Badge
-            label={GIG_STATUS_LABELS[gig.status]}
-            tone={
-              gig.status === 'OPEN'
-                ? 'success'
-                : gig.status === 'FILLED'
-                  ? 'accent'
-                  : gig.status === 'CANCELLED'
-                    ? 'danger'
-                    : 'neutral'
-            }
-          />
+
+          <View style={styles.topRightActions}>
+            {shareFeedback ? (
+              <Text style={[styles.shareFeedback, { color: colors.successText }]}>
+                {shareFeedback}
+              </Text>
+            ) : null}
+            <Pressable
+              onPress={() => void handleShare()}
+              style={[
+                styles.shareBtn,
+                { backgroundColor: colors.chipBg, borderColor: colors.border },
+              ]}
+              accessibilityLabel="Compartir hueso"
+            >
+              <Ionicons name="share-outline" size={16} color={colors.textPrimary} />
+              <Text style={[styles.shareBtnText, { color: colors.textPrimary }]}>Compartir</Text>
+            </Pressable>
+            <Badge
+              label={GIG_STATUS_LABELS[gig.status]}
+              tone={
+                gig.status === 'OPEN'
+                  ? 'success'
+                  : gig.status === 'FILLED'
+                    ? 'accent'
+                    : gig.status === 'CANCELLED'
+                      ? 'danger'
+                      : 'neutral'
+              }
+            />
+          </View>
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll}>
@@ -442,6 +510,16 @@ export default function GigDetailScreen() {
                 <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
                   Controles de organizador
                 </Text>
+
+                {gig.status === 'OPEN' ? (
+                  <Button
+                    title="Editar hueso"
+                    variant="secondary"
+                    icon="create-outline"
+                    onPress={() => router.push(`/gig/${gig.id}/edit`)}
+                  />
+                ) : null}
+
                 <View style={styles.orgActionsRow}>
                   {gig.status === 'OPEN' ? (
                     <Button
@@ -696,6 +774,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
+    gap: spacing.sm,
   },
   backBtn: {
     flexDirection: 'row',
@@ -704,6 +783,28 @@ const styles = StyleSheet.create({
   },
   backText: {
     ...typography.bodyMedium,
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  shareFeedback: {
+    ...typography.micro,
+    letterSpacing: 0,
+  },
+  shareBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs + 1,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  shareBtnText: {
+    ...typography.micro,
+    letterSpacing: 0,
   },
   scroll: {
     padding: spacing.lg,

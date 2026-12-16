@@ -1,5 +1,5 @@
 import { relations } from 'drizzle-orm';
-import { refreshTokens, users } from './auth.js';
+import { passwordResetTokens, refreshTokens, users } from './auth.js';
 import { genres, instruments, municipalities, states } from './catalogs.js';
 import { gigApplications, gigGenres, gigInstruments, gigs } from './gigs.js';
 import {
@@ -14,6 +14,7 @@ import { localSponsors } from './sponsors.js';
 
 export const usersRelations = relations(users, ({ one, many }) => ({
   refreshTokens: many(refreshTokens),
+  passwordResetTokens: many(passwordResetTokens),
   profile: one(musicianProfiles, {
     fields: [users.id],
     references: [musicianProfiles.userId],
@@ -25,6 +26,13 @@ export const usersRelations = relations(users, ({ one, many }) => ({
 export const refreshTokensRelations = relations(refreshTokens, ({ one }) => ({
   user: one(users, {
     fields: [refreshTokens.userId],
+    references: [users.id],
+  }),
+}));
+
+export const passwordResetTokensRelations = relations(passwordResetTokens, ({ one }) => ({
+  user: one(users, {
+    fields: [passwordResetTokens.userId],
     references: [users.id],
   }),
 }));

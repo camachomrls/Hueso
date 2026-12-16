@@ -6,6 +6,7 @@ import {
   type ListGigsQuery,
   type ListMyGigsQuery,
   type MyGigSummaryDto,
+  type UpdateGigRequest,
   type UpdateGigStatusRequest,
 } from '@hueso/shared';
 import { AppError } from '../../domain/errors/app-error.js';
@@ -42,6 +43,14 @@ export class GigsService {
       });
     }
     return gig;
+  }
+
+  public updateGig(params: {
+    gigId: string;
+    organizerUserId: string;
+    input: UpdateGigRequest;
+  }): Promise<GigDetailDto> {
+    return this.gigsRepo.updateGig(params);
   }
 
   public updateGigStatus(params: {

@@ -1,7 +1,15 @@
 import { loginRequestSchema } from '@hueso/shared';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { BrandWordmark } from '../../src/components/layout/BrandWordmark';
 import { Button } from '../../src/components/ui/Button';
 import { Card } from '../../src/components/ui/Card';
@@ -113,6 +121,15 @@ export default function LoginScreen() {
               loading={submitting}
               icon="log-in-outline"
             />
+
+            <Pressable
+              onPress={() => router.push('/(auth)/forgot-password')}
+              style={styles.forgotLink}
+            >
+              <Text style={[styles.forgotLinkText, { color: colors.accent }]}>
+                ¿Olvidaste tu contraseña?
+              </Text>
+            </Pressable>
           </Card>
 
           <View style={styles.footer}>
@@ -163,6 +180,13 @@ const styles = StyleSheet.create({
   },
   footer: {
     gap: spacing.sm,
+  },
+  forgotLink: {
+    alignSelf: 'center',
+    paddingVertical: spacing.xs,
+  },
+  forgotLinkText: {
+    ...typography.captionStrong,
   },
   footerText: {
     ...typography.caption,

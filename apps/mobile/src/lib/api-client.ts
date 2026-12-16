@@ -13,6 +13,8 @@ import {
   type CreateBlockedDateRequest,
   type CreateGigRequest,
   type ErrorCode,
+  type ForgotPasswordRequest,
+  type ForgotPasswordResponse,
   type GigDetailDto,
   type GigSummaryDto,
   type ListApplicationsQuery,
@@ -28,7 +30,10 @@ import {
   type PaginationMeta,
   type PublicProfileDto,
   type RegisterRequest,
+  type ResetPasswordRequest,
+  type ResetPasswordResponse,
   type RevokeApplicationRequest,
+  type UpdateGigRequest,
   type UpdateGigStatusRequest,
   type UpdateMyProfileRequest,
   type UpdateWeeklyAvailabilityRequest,
@@ -233,6 +238,20 @@ export const authApi = {
       body: { refreshToken },
       skipRefresh: true,
     }),
+  forgotPassword: (body: ForgotPasswordRequest) =>
+    apiRequest<ForgotPasswordResponse>('/api/v1/auth/forgot-password', {
+      method: 'POST',
+      body,
+      auth: false,
+      skipRefresh: true,
+    }),
+  resetPassword: (body: ResetPasswordRequest) =>
+    apiRequest<ResetPasswordResponse>('/api/v1/auth/reset-password', {
+      method: 'POST',
+      body,
+      auth: false,
+      skipRefresh: true,
+    }),
   me: () => apiRequest<AuthUserDto>('/api/v1/auth/me'),
 };
 
@@ -279,6 +298,8 @@ export const gigsApi = {
   detail: (gigId: string) => apiRequest<GigDetailDto>(`/api/v1/gigs/${gigId}`),
   create: (body: CreateGigRequest) =>
     apiRequest<GigDetailDto>('/api/v1/gigs', { method: 'POST', body }),
+  update: (gigId: string, body: UpdateGigRequest) =>
+    apiRequest<GigDetailDto>(`/api/v1/gigs/${gigId}`, { method: 'PATCH', body }),
   updateStatus: (gigId: string, body: UpdateGigStatusRequest) =>
     apiRequest<GigDetailDto>(`/api/v1/gigs/${gigId}/status`, { method: 'PATCH', body }),
 };

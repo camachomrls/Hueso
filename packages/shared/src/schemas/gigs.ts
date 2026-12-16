@@ -73,6 +73,91 @@ export const createGigRequestSchema = z
   });
 export type CreateGigRequest = z.infer<typeof createGigRequestSchema>;
 
+export const updateGigSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(4, { message: 'El título debe tener al menos 4 caracteres' })
+      .max(120, { message: 'El título no puede exceder 120 caracteres' })
+      .optional(),
+    municipalityId: z
+      .number()
+      .int()
+      .positive({ message: 'Selecciona el municipio del evento' })
+      .optional(),
+    zoneDetail: z
+      .string()
+      .trim()
+      .max(140, { message: 'La zona o colonia no puede exceder 140 caracteres' })
+      .nullable()
+      .optional(),
+    eventDate: isoDateSchema.optional(),
+    startTime: localTimeSchema.optional(),
+    endTime: localTimeSchema.optional(),
+    estimatedPayMxn: z
+      .number()
+      .int({ message: 'El pago debe ser una cantidad entera en MXN' })
+      .min(100, { message: 'El pago estimado debe ser de al menos $100 MXN' })
+      .max(500000, { message: 'El pago excede el límite permitido' })
+      .optional(),
+    dressCode: dressCodeSchema.optional(),
+    dressCodeNotes: z
+      .string()
+      .trim()
+      .max(160, { message: 'Las notas de vestimenta no pueden exceder 160 caracteres' })
+      .nullable()
+      .optional(),
+    slotsNeeded: z.number().int().min(1).max(20).optional(),
+    isUrgent: z.boolean().optional(),
+    notes: z
+      .string()
+      .trim()
+      .max(1500, { message: 'Las notas no pueden exceder 1,500 caracteres' })
+      .nullable()
+      .optional(),
+    instrumentIds: z
+      .array(z.number().int().positive())
+      .min(1, { message: 'Selecciona al menos un instrumento requerido' })
+      .max(10)
+      .optional(),
+    primaryInstrumentId: z.number().int().positive().nullable().optional(),
+    genreIds: z
+      .array(z.number().int().positive())
+      .min(1, { message: 'Selecciona al menos un género musical' })
+      .max(8)
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.instrumentIds && new Set(data.instrumentIds).size !== data.instrumentIds.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['instrumentIds'],
+        message: 'No puedes repetir instrumentos requeridos',
+      });
+    }
+    if (data.genreIds && new Set(data.genreIds).size !== data.genreIds.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['genreIds'],
+        message: 'No puedes repetir géneros musicales',
+      });
+    }
+    if (
+      data.primaryInstrumentId &&
+      data.instrumentIds &&
+      !data.instrumentIds.includes(data.primaryInstrumentId)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['primaryInstrumentId'],
+        message: 'El instrumento principal debe estar en la lista de instrumentos requeridos',
+      });
+    }
+  });
+export const updateGigRequestSchema = updateGigSchema;
+export type UpdateGigRequest = z.infer<typeof updateGigSchema>;
+
 export const listGigsQuerySchema = paginationQuerySchema.extend({
   instrumentId: z.coerce.number().int().positive().optional(),
   genreId: z.coerce.number().int().positive().optional(),

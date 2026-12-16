@@ -5,6 +5,7 @@ import { config as loadDotenv } from 'dotenv';
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import type { FastifyInstance } from 'fastify';
+import type { EmailSender } from '../../domain/ports/email-sender.port.js';
 import { loadEnv } from '../../infrastructure/config/env.js';
 import {
   createDatabase,
@@ -48,11 +49,14 @@ export async function setupTestDatabase(): Promise<DatabaseHandle> {
 
 export async function resetTestData(db: AppDatabase): Promise<void> {
   await db.execute(
-    sql`TRUNCATE TABLE gig_applications, gig_instruments, gig_genres, profile_blocked_dates, profile_weekly_availability, profile_portfolio_links, profile_genres, profile_instruments, gigs, musician_profiles, refresh_tokens, users, local_sponsors RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE gig_applications, gig_instruments, gig_genres, profile_blocked_dates, profile_weekly_availability, profile_portfolio_links, profile_genres, profile_instruments, gigs, musician_profiles, password_reset_tokens, refresh_tokens, users, local_sponsors RESTART IDENTITY CASCADE`,
   );
 }
 
-export async function createIntegrationApp(handle: DatabaseHandle): Promise<FastifyInstance> {
+export async function createIntegrationApp(
+  handle: DatabaseHandle,
+  options?: { emailSender?: EmailSender },
+): Promise<FastifyInstance> {
   const env = loadEnv({
     ...process.env,
     NODE_ENV: 'test',
@@ -61,6 +65,7 @@ export async function createIntegrationApp(handle: DatabaseHandle): Promise<Fast
     env,
     db: handle.db,
     checkDbHealth: handle.checkHealth,
+    emailSender: options?.emailSender,
   });
 }
 

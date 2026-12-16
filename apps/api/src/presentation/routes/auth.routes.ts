@@ -2,10 +2,14 @@ import {
   authSessionResponseSchema,
   authTokensResponseSchema,
   authUserSchema,
+  forgotPasswordRequestSchema,
+  forgotPasswordResponseSchema,
   loginRequestSchema,
   logoutRequestSchema,
   refreshTokenRequestSchema,
   registerRequestSchema,
+  resetPasswordRequestSchema,
+  resetPasswordResponseSchema,
 } from '@hueso/shared';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -27,6 +31,9 @@ export async function registerAuthRoutes(
   typedApp.post(
     '/api/v1/auth/register',
     {
+      config: {
+        rateLimit: { max: 15, timeWindow: '1 minute' },
+      },
       schema: {
         tags: ['Auth'],
         summary: 'Register a new musician/organizer account',
@@ -45,6 +52,9 @@ export async function registerAuthRoutes(
   typedApp.post(
     '/api/v1/auth/login',
     {
+      config: {
+        rateLimit: { max: 20, timeWindow: '1 minute' },
+      },
       schema: {
         tags: ['Auth'],
         summary: 'Login with email and password',
@@ -116,6 +126,48 @@ export async function registerAuthRoutes(
       const authUser = getRequiredAuthUser(request);
       const user = await authService.getMe(authUser.userId);
       return reply.status(200).send(user);
+    },
+  );
+
+  typedApp.post(
+    '/api/v1/auth/forgot-password',
+    {
+      config: {
+        rateLimit: { max: 8, timeWindow: '1 minute' },
+      },
+      schema: {
+        tags: ['Auth'],
+        summary: 'Request a password reset email/token',
+        body: forgotPasswordRequestSchema,
+        response: {
+          200: forgotPasswordResponseSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await authService.forgotPassword(request.body.email);
+      return reply.status(200).send(result);
+    },
+  );
+
+  typedApp.post(
+    '/api/v1/auth/reset-password',
+    {
+      config: {
+        rateLimit: { max: 10, timeWindow: '1 minute' },
+      },
+      schema: {
+        tags: ['Auth'],
+        summary: 'Reset password using recovery token and revoke active sessions',
+        body: resetPasswordRequestSchema,
+        response: {
+          200: resetPasswordResponseSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await authService.resetPassword(request.body);
+      return reply.status(200).send(result);
     },
   );
 }

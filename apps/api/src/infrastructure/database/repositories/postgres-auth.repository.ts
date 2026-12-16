@@ -4,14 +4,17 @@ import { AppError } from '../../../domain/errors/app-error.js';
 import type {
   AuthRepository,
   AuthUserWithPasswordRecord,
+  ConsumePasswordResetTokenParams,
   CreateRefreshTokenParams,
   RegisterUserParams,
+  ReplacePasswordResetTokenParams,
   RotateRefreshTokenParams,
 } from '../../../domain/ports/auth.repository.port.js';
 import type { AppDatabase } from '../client.js';
 import {
   municipalities,
   musicianProfiles,
+  passwordResetTokens,
   profileInstruments,
   refreshTokens,
   users,
@@ -284,6 +287,68 @@ export class PostgresAuthRepository implements AuthRepository {
           isNull(refreshTokens.revokedAt),
         ),
       );
+  }
+
+  public async replacePasswordResetToken(params: ReplacePasswordResetTokenParams): Promise<void> {
+    const now = new Date();
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(passwordResetTokens)
+        .set({ usedAt: now })
+        .where(
+          and(eq(passwordResetTokens.userId, params.userId), isNull(passwordResetTokens.usedAt)),
+        );
+
+      await tx.insert(passwordResetTokens).values({
+        userId: params.userId,
+        tokenHash: params.tokenHash,
+        expiresAt: params.expiresAt,
+      });
+    });
+  }
+
+  public async consumePasswordResetTokenAndUpdatePassword(
+    params: ConsumePasswordResetTokenParams,
+  ): Promise<void> {
+    const now = new Date();
+
+    const outcome = await this.db.transaction(async (tx) => {
+      const [tokenRow] = await tx
+        .select()
+        .from(passwordResetTokens)
+        .where(eq(passwordResetTokens.tokenHash, params.tokenHash))
+        .for('update')
+        .limit(1);
+
+      if (!tokenRow || tokenRow.usedAt !== null || tokenRow.expiresAt.getTime() <= now.getTime()) {
+        return 'INVALID' as const;
+      }
+
+      await tx
+        .update(passwordResetTokens)
+        .set({ usedAt: now })
+        .where(eq(passwordResetTokens.id, tokenRow.id));
+
+      await tx
+        .update(users)
+        .set({ passwordHash: params.newPasswordHash, updatedAt: now })
+        .where(eq(users.id, tokenRow.userId));
+
+      await tx
+        .update(refreshTokens)
+        .set({ revokedAt: now })
+        .where(and(eq(refreshTokens.userId, tokenRow.userId), isNull(refreshTokens.revokedAt)));
+
+      return 'OK' as const;
+    });
+
+    if (outcome !== 'OK') {
+      throw new AppError({
+        code: ERROR_CODES.INVALID_OR_EXPIRED_RESET_TOKEN,
+        statusCode: 400,
+        message: 'El enlace o token de recuperación no es válido o ya expiró.',
+      });
+    }
   }
 
   private async fetchAuthUser(db: DbExecutor, userId: string): Promise<AuthUserDto | null> {

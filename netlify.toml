@@ -1,0 +1,11 @@
+[build]
+  command = "pnpm --filter @hueso/shared build && pnpm --filter @hueso/mobile export:web"
+  publish = "apps/mobile/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

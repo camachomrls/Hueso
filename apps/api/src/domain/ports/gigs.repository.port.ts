@@ -6,6 +6,7 @@ import type {
   ListMyGigsQuery,
   MyGigSummaryDto,
   PaginationMeta,
+  UpdateGigRequest,
   UpdateGigStatusRequest,
 } from '@hueso/shared';
 
@@ -25,6 +26,11 @@ export interface GigsRepository {
     query: ListMyGigsQuery,
   ): Promise<PaginatedResult<MyGigSummaryDto>>;
   findGigDetailById(gigId: string, viewerUserId?: string): Promise<GigDetailDto | null>;
+  updateGig(params: {
+    gigId: string;
+    organizerUserId: string;
+    input: UpdateGigRequest;
+  }): Promise<GigDetailDto>;
   updateGigStatus(params: {
     gigId: string;
     organizerUserId: string;

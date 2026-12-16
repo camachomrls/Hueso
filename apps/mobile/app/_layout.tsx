@@ -32,6 +32,7 @@ function RootNavigator() {
   const isDesktop = width >= breakpoints.desktop;
   const segList: string[] = segments;
   const inAuthGroup = segList[0] === '(auth)';
+  const inResetRoute = inAuthGroup && segList[1] === 'reset-password';
   const inTabsFeed =
     segList[0] === '(tabs)' && (segList[1] === undefined || segList[1] === 'index');
   const usesEspressoMobileHeader = !isDark && !isDesktop && inTabsFeed;
@@ -53,7 +54,7 @@ function RootNavigator() {
     return <Redirect href="/(auth)/login" />;
   }
 
-  if (user && inAuthGroup) {
+  if (user && inAuthGroup && !inResetRoute) {
     return <Redirect href="/(tabs)" />;
   }
 

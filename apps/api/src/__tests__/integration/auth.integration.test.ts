@@ -1,6 +1,7 @@
 import { ERROR_CODES } from '@hueso/shared';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { PasswordResetEmailParams } from '../../domain/ports/email-sender.port.js';
 import type { DatabaseHandle } from '../../infrastructure/database/client.js';
 import {
   createIntegrationApp,
@@ -12,13 +13,21 @@ import {
 describe('Auth & OpenAPI integration (PostgreSQL)', () => {
   let dbHandle: DatabaseHandle;
   let app: FastifyInstance;
+  const sentEmails: PasswordResetEmailParams[] = [];
 
   beforeAll(async () => {
     dbHandle = await setupTestDatabase();
-    app = await createIntegrationApp(dbHandle);
+    app = await createIntegrationApp(dbHandle, {
+      emailSender: {
+        async sendPasswordResetEmail(params) {
+          sentEmails.push(params);
+        },
+      },
+    });
   });
 
   beforeEach(async () => {
+    sentEmails.length = 0;
     await resetTestData(dbHandle.db);
   });
 
@@ -149,9 +158,87 @@ describe('Auth & OpenAPI integration (PostgreSQL)', () => {
     const spec = specRes.json();
     expect(spec.openapi).toBe('3.1.0');
     expect(spec.paths['/api/v1/auth/register']).toBeDefined();
+    expect(spec.paths['/api/v1/auth/forgot-password']).toBeDefined();
+    expect(spec.paths['/api/v1/auth/reset-password']).toBeDefined();
     expect(spec.paths['/api/v1/catalogs/bootstrap']).toBeDefined();
     expect(spec.paths['/api/v1/profiles/me']).toBeDefined();
     expect(spec.paths['/api/v1/gigs']).toBeDefined();
     expect(spec.paths['/api/v1/applications/{applicationId}/revoke']).toBeDefined();
+  });
+
+  it('recovers forgotten passwords, revokes prior refresh tokens, and blocks token reuse', async () => {
+    const reg = await registerTestUser(app, {
+      email: 'olvido.clave@hueso.mx',
+      password: 'PasswordOriginal123',
+      displayName: 'Mateo Percusión',
+    });
+
+    // Unknown email still returns generic 200 without sending email
+    const unknownRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/forgot-password',
+      payload: { email: 'no.existe@hueso.mx' },
+    });
+    expect(unknownRes.statusCode).toBe(200);
+    expect(unknownRes.json().message).toBeTruthy();
+    expect(sentEmails).toHaveLength(0);
+
+    // Known email dispatches reset token
+    const forgotRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/forgot-password',
+      payload: { email: 'OLVIDO.CLAVE@HUESO.MX' },
+    });
+    expect(forgotRes.statusCode).toBe(200);
+    expect(sentEmails).toHaveLength(1);
+    const resetEmail = sentEmails[0]!;
+    expect(resetEmail.toEmail).toBe('olvido.clave@hueso.mx');
+    expect(resetEmail.resetUrl).toContain(encodeURIComponent(resetEmail.token));
+
+    // Reset password using captured token
+    const resetRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/reset-password',
+      payload: {
+        token: resetEmail.token,
+        newPassword: 'NuevaClaveSegura456',
+      },
+    });
+    expect(resetRes.statusCode).toBe(200);
+
+    // Reusing the same reset token must fail with 400 INVALID_OR_EXPIRED_RESET_TOKEN
+    const reuseResetRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/reset-password',
+      payload: {
+        token: resetEmail.token,
+        newPassword: 'OtraClave789',
+      },
+    });
+    expect(reuseResetRes.statusCode).toBe(400);
+    expect(reuseResetRes.json().error.code).toBe(ERROR_CODES.INVALID_OR_EXPIRED_RESET_TOKEN);
+
+    // Prior refresh token from registration must now be revoked
+    const oldRefreshRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/refresh',
+      payload: { refreshToken: reg.refreshToken },
+    });
+    expect(oldRefreshRes.statusCode).toBe(401);
+
+    // Old password rejected, new password succeeds
+    const oldLoginRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'olvido.clave@hueso.mx', password: 'PasswordOriginal123' },
+    });
+    expect(oldLoginRes.statusCode).toBe(401);
+
+    const newLoginRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'olvido.clave@hueso.mx', password: 'NuevaClaveSegura456' },
+    });
+    expect(newLoginRes.statusCode).toBe(200);
   });
 });

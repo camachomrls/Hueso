@@ -63,3 +63,31 @@ export const authTokensResponseSchema = z.object({
   refreshToken: z.string(),
 });
 export type AuthTokensResponse = z.infer<typeof authTokensResponseSchema>;
+
+export const forgotPasswordRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().email({ message: 'Ingresa un correo electrónico válido' }),
+});
+export type ForgotPasswordRequest = z.infer<typeof forgotPasswordRequestSchema>;
+
+export const forgotPasswordResponseSchema = z.object({
+  message: z.string(),
+});
+export type ForgotPasswordResponse = z.infer<typeof forgotPasswordResponseSchema>;
+
+export const resetPasswordRequestSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .min(20, { message: 'El enlace o token de recuperación no es válido' })
+    .max(256),
+  newPassword: z
+    .string()
+    .min(8, { message: 'La nueva contraseña debe tener al menos 8 caracteres' })
+    .max(128, { message: 'La contraseña es demasiado larga' }),
+});
+export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
+
+export const resetPasswordResponseSchema = z.object({
+  message: z.string(),
+});
+export type ResetPasswordResponse = z.infer<typeof resetPasswordResponseSchema>;

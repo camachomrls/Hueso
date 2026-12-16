@@ -4,13 +4,19 @@ import {
   type AuthSessionResponse,
   type AuthTokensResponse,
   type AuthUserDto,
+  type ForgotPasswordResponse,
   type LoginRequest,
   type RegisterRequest,
+  type ResetPasswordRequest,
+  type ResetPasswordResponse,
 } from '@hueso/shared';
 import { AppError } from '../../domain/errors/app-error.js';
 import type { AuthRepository } from '../../domain/ports/auth.repository.port.js';
+import type { EmailSender } from '../../domain/ports/email-sender.port.js';
 import type { PasswordHasher } from '../../domain/ports/password-hasher.port.js';
 import type { TokenService } from '../../domain/ports/token-service.port.js';
+
+const PASSWORD_RESET_TTL_MINUTES = 30;
 
 export class AuthService {
   constructor(
@@ -18,6 +24,8 @@ export class AuthService {
     private readonly passwordHasher: PasswordHasher,
     private readonly tokenService: TokenService,
     private readonly refreshTokenTtlDays: number,
+    private readonly emailSender: EmailSender,
+    private readonly webAppUrl: string,
   ) {}
 
   private nextRefreshExpiry(): Date {
@@ -133,5 +141,54 @@ export class AuthService {
       });
     }
     return user;
+  }
+
+  public async forgotPassword(email: string): Promise<ForgotPasswordResponse> {
+    const genericResponse: ForgotPasswordResponse = {
+      message:
+        'Si el correo está registrado en Hueso, te enviamos instrucciones para restablecer tu contraseña.',
+    };
+
+    const record = await this.authRepo.findUserWithProfileByEmail(email);
+    if (!record || !record.isActive) {
+      return genericResponse;
+    }
+
+    const rawToken = this.tokenService.generateOpaqueRefreshToken();
+    const tokenHash = this.tokenService.hashRefreshToken(rawToken);
+    const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MINUTES * 60 * 1000);
+
+    await this.authRepo.replacePasswordResetToken({
+      userId: record.authUser.userId,
+      tokenHash,
+      expiresAt,
+    });
+
+    const cleanBase = this.webAppUrl.replace(/\/+$/, '');
+    const resetUrl = `${cleanBase}/reset-password?token=${encodeURIComponent(rawToken)}`;
+
+    await this.emailSender.sendPasswordResetEmail({
+      toEmail: record.authUser.email,
+      displayName: record.authUser.displayName,
+      resetUrl,
+      token: rawToken,
+      expiresInMinutes: PASSWORD_RESET_TTL_MINUTES,
+    });
+
+    return genericResponse;
+  }
+
+  public async resetPassword(input: ResetPasswordRequest): Promise<ResetPasswordResponse> {
+    const tokenHash = this.tokenService.hashRefreshToken(input.token);
+    const newPasswordHash = await this.passwordHasher.hash(input.newPassword);
+
+    await this.authRepo.consumePasswordResetTokenAndUpdatePassword({
+      tokenHash,
+      newPasswordHash,
+    });
+
+    return {
+      message: 'Tu contraseña se actualizó correctamente. Ya puedes iniciar sesión.',
+    };
   }
 }

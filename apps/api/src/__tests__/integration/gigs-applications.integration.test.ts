@@ -305,4 +305,184 @@ describe('Gigs, Applications, Privacy Gate & Dropout Revoke integration (Postgre
     expect(acceptCRes.json().status).toBe('ACCEPTED');
     expect(acceptCRes.json().whatsappHandoff.phoneDigits).toBe('529614440004');
   });
+
+  it('edits OPEN gigs cleanly, enforces accepted-applicant locks, and rejects non-owner/non-open edits', async () => {
+    const bootstrapRes = await app.inject({ method: 'GET', url: '/api/v1/catalogs/bootstrap' });
+    const bootstrap = bootstrapRes.json();
+    const tuxtla = bootstrap.municipalities.find(
+      (m: { slug: string }) => m.slug === 'tuxtla-gutierrez',
+    );
+    const sancris = bootstrap.municipalities.find(
+      (m: { slug: string }) => m.slug === 'san-cristobal-de-las-casas',
+    );
+    const trompeta = bootstrap.instruments.find((i: { slug: string }) => i.slug === 'trompeta');
+    const saxofon = bootstrap.instruments.find((i: { slug: string }) => i.slug === 'saxofon');
+    const versatil = bootstrap.genres.find((g: { slug: string }) => g.slug === 'versatil');
+
+    const organizer = await registerTestUser(app, {
+      email: 'org.edit@hueso.mx',
+      displayName: 'Orquesta Chiapas',
+      whatsappPhone: '9611002000',
+    });
+    const musicianA = await registerTestUser(app, {
+      email: 'mus.a.edit@hueso.mx',
+      displayName: 'Andrea Sax',
+      whatsappPhone: '9611002001',
+    });
+    const musicianB = await registerTestUser(app, {
+      email: 'mus.b.edit@hueso.mx',
+      displayName: 'Beto Trompeta',
+      whatsappPhone: '9611002002',
+    });
+    const musicianC = await registerTestUser(app, {
+      email: 'mus.c.edit@hueso.mx',
+      displayName: 'Carlos Metales',
+      whatsappPhone: '9611002003',
+    });
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/gigs',
+      headers: { authorization: `Bearer ${organizer.accessToken}` },
+      payload: {
+        title: 'Refuerzo de metales',
+        municipalityId: tuxtla.id,
+        eventDate: '2027-04-10',
+        startTime: '19:00',
+        endTime: '23:00',
+        estimatedPayMxn: 1500,
+        dressCode: 'FORMAL',
+        slotsNeeded: 4,
+        isUrgent: false,
+        instrumentIds: [trompeta.id],
+        genreIds: [versatil.id],
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const createdGig = createRes.json();
+
+    // Non-owner cannot edit
+    const nonOwnerEdit = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/gigs/${createdGig.id}`,
+      headers: { authorization: `Bearer ${musicianA.accessToken}` },
+      payload: { title: 'Intento ajeno' },
+    });
+    expect(nonOwnerEdit.statusCode).toBe(403);
+    expect(nonOwnerEdit.json().error.code).toBe(ERROR_CODES.FORBIDDEN);
+
+    // Owner edits OPEN gig with schedule/location re-canonicalization (overnight window)
+    const ownerEdit = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/gigs/${createdGig.id}`,
+      headers: { authorization: `Bearer ${organizer.accessToken}` },
+      payload: {
+        title: 'Refuerzo de sax y trompeta (nocturno)',
+        municipalityId: sancris.id,
+        eventDate: '2027-04-11',
+        startTime: '21:00',
+        endTime: '02:00',
+        estimatedPayMxn: 2400,
+        isUrgent: true,
+        instrumentIds: [saxofon.id, trompeta.id],
+        primaryInstrumentId: saxofon.id,
+        notes: 'Cena incluida.',
+      },
+    });
+    expect(ownerEdit.statusCode).toBe(200);
+    const edited = ownerEdit.json();
+    expect(edited.title).toBe('Refuerzo de sax y trompeta (nocturno)');
+    expect(edited.municipality.id).toBe(sancris.id);
+    expect(edited.eventDate).toBe('2027-04-11');
+    expect(edited.startTime).toBe('21:00');
+    expect(edited.endTime).toBe('02:00');
+    expect(edited.endsNextDay).toBe(true);
+    expect(edited.estimatedPayMxn).toBe(2400);
+    expect(edited.instruments).toHaveLength(2);
+
+    // Accept Musician A & Musician B (2 of 4 slots filled, gig remains OPEN); Musician C stays PENDING
+    const appARes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/gigs/${createdGig.id}/applications`,
+      headers: { authorization: `Bearer ${musicianA.accessToken}` },
+      payload: {},
+    });
+    const appBRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/gigs/${createdGig.id}/applications`,
+      headers: { authorization: `Bearer ${musicianB.accessToken}` },
+      payload: {},
+    });
+    const appCRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/gigs/${createdGig.id}/applications`,
+      headers: { authorization: `Bearer ${musicianC.accessToken}` },
+      payload: {},
+    });
+
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/applications/${appARes.json().id}/decision`,
+      headers: { authorization: `Bearer ${organizer.accessToken}` },
+      payload: { decision: 'ACCEPT' },
+    });
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/applications/${appBRes.json().id}/decision`,
+      headers: { authorization: `Bearer ${organizer.accessToken}` },
+      payload: { decision: 'ACCEPT' },
+    });
+
+    // Cannot reschedule/change location once musicians are accepted
+    const rescheduleAttempt = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/gigs/${createdGig.id}`,
+      headers: { authorization: `Bearer ${organizer.accessToken}` },
+      payload: { startTime: '22:00' },
+    });
+    expect(rescheduleAttempt.statusCode).toBe(409);
+    expect(rescheduleAttempt.json().error.code).toBe(
+      ERROR_CODES.CANNOT_RESCHEDULE_WITH_ACCEPTED_APPLICANTS,
+    );
+
+    // Cannot reduce slotsNeeded below acceptedCount (2)
+    const shrinkBelowAttempt = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/gigs/${createdGig.id}`,
+      headers: { authorization: `Bearer ${organizer.accessToken}` },
+      payload: { slotsNeeded: 1 },
+    });
+    expect(shrinkBelowAttempt.statusCode).toBe(409);
+    expect(shrinkBelowAttempt.json().error.code).toBe(ERROR_CODES.SLOTS_BELOW_ACCEPTED_COUNT);
+
+    // Reducing slotsNeeded to match acceptedCount (2) updates metadata and transitions OPEN -> FILLED
+    const tightenToFilledRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/gigs/${createdGig.id}`,
+      headers: { authorization: `Bearer ${organizer.accessToken}` },
+      payload: { slotsNeeded: 2, estimatedPayMxn: 2600 },
+    });
+    expect(tightenToFilledRes.statusCode).toBe(200);
+    expect(tightenToFilledRes.json().status).toBe('FILLED');
+    expect(tightenToFilledRes.json().estimatedPayMxn).toBe(2600);
+
+    // Pending Musician C was auto-rejected when gig became FILLED
+    const appsAfterFill = await app.inject({
+      method: 'GET',
+      url: `/api/v1/gigs/${createdGig.id}/applications`,
+      headers: { authorization: `Bearer ${organizer.accessToken}` },
+    });
+    const appC = appsAfterFill.json().data.find((a: { id: string }) => a.id === appCRes.json().id);
+    expect(appC.status).toBe('REJECTED');
+
+    // Editing a FILLED gig must fail with 409 GIG_NOT_OPEN
+    const editFilledAttempt = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/gigs/${createdGig.id}`,
+      headers: { authorization: `Bearer ${organizer.accessToken}` },
+      payload: { title: 'Editando hueso cerrado' },
+    });
+    expect(editFilledAttempt.statusCode).toBe(409);
+    expect(editFilledAttempt.json().error.code).toBe(ERROR_CODES.GIG_NOT_OPEN);
+  });
 });

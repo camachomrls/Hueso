@@ -30,6 +30,17 @@ export interface RotateRefreshTokenParams {
   nextExpiresAt: Date;
 }
 
+export interface ReplacePasswordResetTokenParams {
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+}
+
+export interface ConsumePasswordResetTokenParams {
+  tokenHash: string;
+  newPasswordHash: string;
+}
+
 export interface AuthRepository {
   registerUserWithProfileAndRefreshToken(params: RegisterUserParams): Promise<AuthUserDto>;
   findUserWithProfileByEmail(email: string): Promise<AuthUserWithPasswordRecord | null>;
@@ -37,4 +48,8 @@ export interface AuthRepository {
   createRefreshToken(params: CreateRefreshTokenParams): Promise<void>;
   rotateRefreshToken(params: RotateRefreshTokenParams): Promise<AuthUserDto>;
   revokeRefreshTokenForUser(userId: string, tokenHash: string): Promise<void>;
+  replacePasswordResetToken(params: ReplacePasswordResetTokenParams): Promise<void>;
+  consumePasswordResetTokenAndUpdatePassword(
+    params: ConsumePasswordResetTokenParams,
+  ): Promise<void>;
 }

@@ -15,6 +15,18 @@ const envSchema = z
     JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
     CORS_ORIGIN: z.string().default('http://localhost:8081,http://localhost:19006'),
+    WEB_APP_URL: z
+      .string()
+      .default('http://localhost:8081')
+      .transform((value) => value.trim().replace(/\/+$/, '')),
+    RESEND_API_KEY: z
+      .string()
+      .optional()
+      .transform((value) => (value && value.trim().length > 0 ? value.trim() : undefined)),
+    EMAIL_FROM: z
+      .string()
+      .default('Hueso <no-reply@hueso.mx>')
+      .transform((value) => (value.trim().length > 0 ? value.trim() : 'Hueso <no-reply@hueso.mx>')),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

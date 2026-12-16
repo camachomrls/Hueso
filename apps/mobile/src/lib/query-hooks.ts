@@ -8,6 +8,7 @@ import type {
   ListMyGigsQuery,
   LocationsQuery,
   RevokeApplicationRequest,
+  UpdateGigRequest,
   UpdateGigStatusRequest,
   UpdateMyProfileRequest,
   UpdateWeeklyAvailabilityRequest,
@@ -111,6 +112,18 @@ export function useCreateGigMutation() {
     mutationFn: (body: CreateGigRequest) => gigsApi.create(body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['gigs'] });
+    },
+  });
+}
+
+export function useUpdateGigMutation(gigId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateGigRequest) => gigsApi.update(gigId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gigDetail(gigId) });
+      void queryClient.invalidateQueries({ queryKey: ['gigs'] });
+      void queryClient.invalidateQueries({ queryKey: ['applications'] });
     },
   });
 }

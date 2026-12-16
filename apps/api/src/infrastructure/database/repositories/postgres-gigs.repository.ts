@@ -6,6 +6,7 @@ import {
   type ListGigsQuery,
   type ListMyGigsQuery,
   type MyGigSummaryDto,
+  type UpdateGigRequest,
   type UpdateGigStatusRequest,
 } from '@hueso/shared';
 import {
@@ -378,6 +379,275 @@ export class PostgresGigsRepository implements GigsRepository {
   ): Promise<GigDetailDto | null> {
     await expireElapsedOpenGigs(this.db);
     return this.fetchGigDetail(this.db, gigId, viewerUserId);
+  }
+
+  public async updateGig(params: {
+    gigId: string;
+    organizerUserId: string;
+    input: UpdateGigRequest;
+  }): Promise<GigDetailDto> {
+    const { gigId, organizerUserId, input } = params;
+
+    await this.db.transaction(async (tx) => {
+      const now = new Date();
+      const [gig] = await tx.select().from(gigs).where(eq(gigs.id, gigId)).for('update').limit(1);
+
+      if (!gig) {
+        throw new AppError({
+          code: ERROR_CODES.NOT_FOUND,
+          statusCode: 404,
+          message: 'El hueso no existe.',
+        });
+      }
+
+      if (gig.organizerUserId !== organizerUserId) {
+        throw new AppError({
+          code: ERROR_CODES.FORBIDDEN,
+          statusCode: 403,
+          message: 'Solo el organizador puede editar este hueso.',
+        });
+      }
+
+      let currentStatus = gig.status;
+      if (currentStatus === 'OPEN' && gig.startsAt.getTime() <= now.getTime()) {
+        currentStatus = 'EXPIRED';
+        await tx.update(gigs).set({ status: 'EXPIRED', updatedAt: now }).where(eq(gigs.id, gig.id));
+      }
+
+      if (currentStatus !== 'OPEN') {
+        throw new AppError({
+          code: ERROR_CODES.GIG_NOT_OPEN,
+          statusCode: 409,
+          message: 'Solo puedes editar un hueso mientras esté abierto.',
+        });
+      }
+
+      const [currentLocation] = await tx
+        .select({
+          municipality: municipalities,
+          state: states,
+        })
+        .from(municipalities)
+        .innerJoin(states, eq(municipalities.stateId, states.id))
+        .where(eq(municipalities.id, gig.municipalityId))
+        .limit(1);
+
+      if (!currentLocation) {
+        throw new AppError({
+          code: ERROR_CODES.INTERNAL_SERVER_ERROR,
+          statusCode: 500,
+          message: 'No pudimos resolver la ubicación actual del hueso.',
+        });
+      }
+
+      const currentLocalWindow = formatGigLocalWindow(
+        gig.startsAt,
+        gig.endsAt,
+        currentLocation.state.ianaTimezone,
+      );
+
+      const acceptedCount = await tx.$count(
+        gigApplications,
+        and(eq(gigApplications.gigId, gig.id), eq(gigApplications.status, 'ACCEPTED')),
+      );
+
+      const nextMunicipalityId = input.municipalityId ?? gig.municipalityId;
+      const nextEventDate = input.eventDate ?? currentLocalWindow.eventDate;
+      const nextStartTime = input.startTime ?? currentLocalWindow.startTime;
+      const nextEndTime = input.endTime ?? currentLocalWindow.endTime;
+
+      const scheduleOrLocationChanged =
+        nextMunicipalityId !== gig.municipalityId ||
+        nextEventDate !== currentLocalWindow.eventDate ||
+        nextStartTime !== currentLocalWindow.startTime ||
+        nextEndTime !== currentLocalWindow.endTime;
+
+      if (acceptedCount > 0) {
+        if (scheduleOrLocationChanged) {
+          throw new AppError({
+            code: ERROR_CODES.CANNOT_RESCHEDULE_WITH_ACCEPTED_APPLICANTS,
+            statusCode: 409,
+            message:
+              'No puedes cambiar la fecha, horario o municipio porque ya hay músicos confirmados.',
+          });
+        }
+        if (input.slotsNeeded !== undefined && input.slotsNeeded < acceptedCount) {
+          throw new AppError({
+            code: ERROR_CODES.SLOTS_BELOW_ACCEPTED_COUNT,
+            statusCode: 409,
+            message: `Las vacantes no pueden ser menores a ${acceptedCount} porque ya hay músicos confirmados.`,
+          });
+        }
+      }
+
+      let nextStartsAt = gig.startsAt;
+      let nextEndsAt = gig.endsAt;
+
+      if (scheduleOrLocationChanged) {
+        const [targetLocation] = await tx
+          .select({
+            municipality: municipalities,
+            state: states,
+          })
+          .from(municipalities)
+          .innerJoin(states, eq(municipalities.stateId, states.id))
+          .where(eq(municipalities.id, nextMunicipalityId))
+          .limit(1);
+
+        if (!targetLocation) {
+          throw new AppError({
+            code: ERROR_CODES.VALIDATION_ERROR,
+            statusCode: 400,
+            message: 'El municipio seleccionado no existe.',
+            details: [{ field: 'municipalityId', message: 'Municipio inválido' }],
+          });
+        }
+
+        const window = buildGigTimeWindow(
+          nextEventDate,
+          nextStartTime,
+          nextEndTime,
+          targetLocation.state.ianaTimezone,
+        );
+        if (window.startsAt.getTime() <= now.getTime()) {
+          throw new AppError({
+            code: ERROR_CODES.VALIDATION_ERROR,
+            statusCode: 400,
+            message: 'La fecha y hora de inicio deben ser en el futuro.',
+            details: [{ field: 'eventDate', message: 'El evento debe iniciar en el futuro' }],
+          });
+        }
+        nextStartsAt = window.startsAt;
+        nextEndsAt = window.endsAt;
+      }
+
+      if (input.instrumentIds !== undefined || input.primaryInstrumentId !== undefined) {
+        const currentInstRows = await tx
+          .select({
+            instrumentId: gigInstruments.instrumentId,
+            isPrimary: gigInstruments.isPrimary,
+          })
+          .from(gigInstruments)
+          .where(eq(gigInstruments.gigId, gig.id));
+
+        const effectiveInstrumentIds =
+          input.instrumentIds ?? currentInstRows.map((row) => row.instrumentId);
+
+        if (input.instrumentIds !== undefined) {
+          const foundInstruments = await tx
+            .select({ id: instruments.id })
+            .from(instruments)
+            .where(inArray(instruments.id, input.instrumentIds));
+          if (foundInstruments.length !== input.instrumentIds.length) {
+            throw new AppError({
+              code: ERROR_CODES.VALIDATION_ERROR,
+              statusCode: 400,
+              message: 'Uno o más instrumentos seleccionados no existen.',
+              details: [{ field: 'instrumentIds', message: 'Instrumento inválido' }],
+            });
+          }
+        }
+
+        let resolvedPrimaryId: number | undefined;
+        if (input.primaryInstrumentId !== undefined) {
+          if (input.primaryInstrumentId === null) {
+            resolvedPrimaryId = effectiveInstrumentIds[0];
+          } else {
+            if (!effectiveInstrumentIds.includes(input.primaryInstrumentId)) {
+              throw new AppError({
+                code: ERROR_CODES.VALIDATION_ERROR,
+                statusCode: 400,
+                message:
+                  'El instrumento principal debe estar en la lista de instrumentos requeridos.',
+                details: [
+                  { field: 'primaryInstrumentId', message: 'Instrumento principal inválido' },
+                ],
+              });
+            }
+            resolvedPrimaryId = input.primaryInstrumentId;
+          }
+        } else {
+          const previousPrimary = currentInstRows.find((r) => r.isPrimary)?.instrumentId;
+          resolvedPrimaryId =
+            previousPrimary && effectiveInstrumentIds.includes(previousPrimary)
+              ? previousPrimary
+              : effectiveInstrumentIds[0];
+        }
+
+        await tx.delete(gigInstruments).where(eq(gigInstruments.gigId, gig.id));
+        if (effectiveInstrumentIds.length > 0) {
+          await tx.insert(gigInstruments).values(
+            effectiveInstrumentIds.map((instrumentId) => ({
+              gigId: gig.id,
+              instrumentId,
+              isPrimary: instrumentId === resolvedPrimaryId,
+            })),
+          );
+        }
+      }
+
+      if (input.genreIds !== undefined) {
+        const foundGenres = await tx
+          .select({ id: genres.id })
+          .from(genres)
+          .where(inArray(genres.id, input.genreIds));
+        if (foundGenres.length !== input.genreIds.length) {
+          throw new AppError({
+            code: ERROR_CODES.VALIDATION_ERROR,
+            statusCode: 400,
+            message: 'Uno o más géneros seleccionados no existen.',
+            details: [{ field: 'genreIds', message: 'Género inválido' }],
+          });
+        }
+        await tx.delete(gigGenres).where(eq(gigGenres.gigId, gig.id));
+        await tx.insert(gigGenres).values(
+          input.genreIds.map((genreId) => ({
+            gigId: gig.id,
+            genreId,
+          })),
+        );
+      }
+
+      const nextSlotsNeeded = input.slotsNeeded ?? gig.slotsNeeded;
+      const nextStatus = acceptedCount > 0 && nextSlotsNeeded === acceptedCount ? 'FILLED' : 'OPEN';
+
+      await tx
+        .update(gigs)
+        .set({
+          title: input.title ?? gig.title,
+          municipalityId: nextMunicipalityId,
+          zoneDetail: input.zoneDetail !== undefined ? input.zoneDetail : gig.zoneDetail,
+          startsAt: nextStartsAt,
+          endsAt: nextEndsAt,
+          estimatedPayMxn: input.estimatedPayMxn ?? gig.estimatedPayMxn,
+          dressCode: input.dressCode ?? gig.dressCode,
+          dressCodeNotes:
+            input.dressCodeNotes !== undefined ? input.dressCodeNotes : gig.dressCodeNotes,
+          slotsNeeded: nextSlotsNeeded,
+          isUrgent: input.isUrgent ?? gig.isUrgent,
+          notes: input.notes !== undefined ? input.notes : gig.notes,
+          status: nextStatus,
+          updatedAt: now,
+        })
+        .where(eq(gigs.id, gig.id));
+
+      if (nextStatus === 'FILLED') {
+        await tx
+          .update(gigApplications)
+          .set({ status: 'REJECTED', decidedAt: now, updatedAt: now })
+          .where(and(eq(gigApplications.gigId, gig.id), eq(gigApplications.status, 'PENDING')));
+      }
+    });
+
+    const updated = await this.findGigDetailById(gigId, organizerUserId);
+    if (!updated) {
+      throw new AppError({
+        code: ERROR_CODES.NOT_FOUND,
+        statusCode: 404,
+        message: 'El hueso no existe.',
+      });
+    }
+    return updated;
   }
 
   public async updateGigStatus(params: {
