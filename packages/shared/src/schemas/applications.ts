@@ -69,6 +69,7 @@ export const myApplicationSchema = z.object({
   createdAt: z.string(),
   gig: applicationGigSummarySchema,
   whatsappHandoff: whatsappHandoffSchema.nullable(),
+  whatsappHandoffUrl: z.string().url().nullable(),
 });
 export type MyApplicationDto = z.infer<typeof myApplicationSchema>;
 

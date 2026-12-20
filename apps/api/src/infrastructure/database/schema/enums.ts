@@ -16,6 +16,8 @@ export const portfolioPlatformEnum = pgEnum('portfolio_platform_enum', [
   'SPOTIFY',
   'SOUNDCLOUD',
   'OTHER',
+  'FACEBOOK',
+  'WEBSITE',
 ]);
 
 export const blockedDateSourceEnum = pgEnum('blocked_date_source_enum', ['MANUAL', 'GIG_ACCEPTED']);

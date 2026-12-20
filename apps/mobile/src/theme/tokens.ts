@@ -8,12 +8,14 @@ export interface ThemeColors {
   headerText: string;
   headerSubtle: string;
   card: string;
+  innerCard: string;
   surface: string;
   surfaceElevated: string;
   chipBg: string;
   border: string;
   borderStrong: string;
   textPrimary: string;
+  textSoft: string;
   textSecondary: string;
   textMuted: string;
   accent: string;
@@ -28,6 +30,13 @@ export interface ThemeColors {
   urgentStripBg: string;
   urgentBorder: string;
   urgentText: string;
+  urgentPillBg: string;
+  urgentPillText: string;
+  stageEmerald: string;
+  onStageEmerald: string;
+  emeraldPillBg: string;
+  emeraldPillBorder: string;
+  emeraldPillText: string;
   successBg: string;
   successBorder: string;
   successText: string;
@@ -49,12 +58,14 @@ export const darkTheme: ThemeColors = {
   headerText: '#F5F2EB',
   headerSubtle: '#A39E93',
   card: '#1C1A18',
+  innerCard: '#161412',
   surface: '#1C1A18',
   surfaceElevated: '#262320',
   chipBg: '#262320',
   border: '#2E2A26',
   borderStrong: '#433D37',
   textPrimary: '#F5F2EB',
+  textSoft: '#D6D2C9',
   textSecondary: '#A39E93',
   textMuted: '#736E66',
   accent: '#E5A03C',
@@ -69,10 +80,17 @@ export const darkTheme: ThemeColors = {
   urgentStripBg: 'rgba(240, 68, 56, 0.08)',
   urgentBorder: '#F04438',
   urgentText: '#FDA29B',
-  successBg: 'rgba(54, 154, 101, 0.18)',
-  successBorder: '#369A65',
-  successText: '#7ADCA5',
-  whatsappBg: '#1F8A55',
+  urgentPillBg: '#F04438',
+  urgentPillText: '#11100F',
+  stageEmerald: '#2B6A58',
+  onStageEmerald: '#FFFFFF',
+  emeraldPillBg: '#132A1E',
+  emeraldPillBorder: 'rgba(74, 222, 128, 0.28)',
+  emeraldPillText: '#4ADE80',
+  successBg: '#132A1E',
+  successBorder: 'rgba(74, 222, 128, 0.35)',
+  successText: '#4ADE80',
+  whatsappBg: '#2B6A58',
   whatsappText: '#FFFFFF',
   dangerBg: 'rgba(240, 68, 56, 0.15)',
   dangerBorder: '#D92D20',
@@ -86,34 +104,43 @@ export const lightTheme: ThemeColors = {
   mode: 'light',
   bg: '#F2EBE0',
   sidebarBg: '#FFFDF9',
-  headerBg: '#231814',
-  headerText: '#FFFDF9',
-  headerSubtle: '#D6C8B8',
+  headerBg: '#F2EBE0',
+  headerText: '#181412',
+  headerSubtle: '#635B52',
   card: '#FFFDF9',
+  innerCard: '#F5EFE4',
   surface: '#FFFDF9',
   surfaceElevated: '#EAE0D0',
   chipBg: '#EAE0D0',
   border: '#E2D7C5',
   borderStrong: '#C8B9A3',
   textPrimary: '#181412',
+  textSoft: '#3E3832',
   textSecondary: '#635B52',
   textMuted: '#8B8175',
   accent: '#C85525',
   accentHover: '#B5481C',
   accentMuted: 'rgba(200, 85, 37, 0.12)',
   accentText: '#FFFDF9',
-  instrumentBg: '#231814',
-  instrumentText: '#FFFDF9',
-  instrumentBorder: '#231814',
+  instrumentBg: '#2D2214',
+  instrumentText: '#F5C26B',
+  instrumentBorder: '#43311A',
   urgent: '#D92D20',
   urgentBg: '#FEE4E2',
   urgentStripBg: '#FDF3F1',
   urgentBorder: '#D92D20',
   urgentText: '#B42318',
-  successBg: '#E6F4EC',
-  successBorder: '#2D8A56',
-  successText: '#1D6B40',
-  whatsappBg: '#1F8A55',
+  urgentPillBg: '#D92D20',
+  urgentPillText: '#FFFDF9',
+  stageEmerald: '#2B6A58',
+  onStageEmerald: '#FFFFFF',
+  emeraldPillBg: '#E6F2EE',
+  emeraldPillBorder: 'rgba(29, 91, 71, 0.25)',
+  emeraldPillText: '#1D5B47',
+  successBg: '#E6F2EE',
+  successBorder: 'rgba(29, 91, 71, 0.30)',
+  successText: '#1D5B47',
+  whatsappBg: '#2B6A58',
   whatsappText: '#FFFFFF',
   dangerBg: '#FEE4E2',
   dangerBorder: '#D92D20',
@@ -143,7 +170,7 @@ export const spacing = {
 export const radii = {
   sm: 8,
   md: 12,
-  lg: 14,
+  lg: 16,
   card: 14,
   full: 999,
 } as const;
@@ -157,7 +184,7 @@ export const typography = {
     fontFamily: fonts.headingBold,
     fontSize: 26,
     lineHeight: 32,
-    letterSpacing: -0.4,
+    letterSpacing: -0.45,
   },
   h2: {
     fontFamily: fonts.headingBold,
@@ -169,7 +196,7 @@ export const typography = {
     fontFamily: fonts.headingSemiBold,
     fontSize: 16,
     lineHeight: 22,
-    letterSpacing: -0.1,
+    letterSpacing: -0.15,
   },
   price: {
     fontFamily: fonts.headingBold,
@@ -179,24 +206,24 @@ export const typography = {
   },
   priceHero: {
     fontFamily: fonts.headingBold,
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: 28,
+    lineHeight: 34,
     ...tabularNums,
   },
   body: {
     fontFamily: fonts.body,
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 14,
+    lineHeight: 20,
   },
   bodyMedium: {
     fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 14,
+    lineHeight: 20,
   },
   bodySemiBold: {
     fontFamily: fonts.bodySemiBold,
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 14,
+    lineHeight: 20,
   },
   caption: {
     fontFamily: fonts.body,
@@ -211,13 +238,14 @@ export const typography = {
   micro: {
     fontFamily: fonts.bodySemiBold,
     fontSize: 11,
-    lineHeight: 15,
-    letterSpacing: 0.4,
+    lineHeight: 14,
+    letterSpacing: 0.35,
   },
 } as const;
 
 export const breakpoints = {
   desktop: 768,
+  authSplit: 900,
 } as const;
 
 export const contentWidths = {

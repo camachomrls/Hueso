@@ -793,6 +793,7 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
           organizerDisplayName: row.organizerProfile.displayName,
         },
         whatsappHandoff: handoff,
+        whatsappHandoffUrl: handoff ? handoff.url : null,
       };
     });
   }

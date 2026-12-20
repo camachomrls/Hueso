@@ -5,6 +5,7 @@ import type {
   CreateGigRequest,
   ListApplicationsQuery,
   ListGigsQuery,
+  ListMusiciansQuery,
   ListMyGigsQuery,
   LocationsQuery,
   RevokeApplicationRequest,
@@ -14,7 +15,7 @@ import type {
   UpdateWeeklyAvailabilityRequest,
 } from '@hueso/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { applicationsApi, catalogsApi, gigsApi, profilesApi } from './api-client';
+import { applicationsApi, catalogsApi, gigsApi, musiciansApi, profilesApi } from './api-client';
 import { useAuth } from './auth-context';
 
 export const queryKeys = {
@@ -28,6 +29,9 @@ export const queryKeys = {
     ['applications', 'mine', filters] as const,
   myProfile: ['profiles', 'me'] as const,
   blockedDates: ['profiles', 'me', 'blocked'] as const,
+  musiciansDirectory: (filters: Partial<ListMusiciansQuery>) =>
+    ['musicians', 'directory', filters] as const,
+  musicianProfile: (userId: string) => ['musicians', 'detail', userId] as const,
 };
 
 export function useCatalogBootstrapQuery() {
@@ -103,6 +107,22 @@ export function useBlockedDatesQuery() {
     queryKey: queryKeys.blockedDates,
     queryFn: () => profilesApi.listBlockedDates(),
     enabled: Boolean(user),
+  });
+}
+
+export function useMusiciansDirectoryQuery(filters: Partial<ListMusiciansQuery>, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.musiciansDirectory(filters),
+    queryFn: () => musiciansApi.list(filters),
+    enabled,
+  });
+}
+
+export function usePublicMusicianProfileQuery(userId: string) {
+  return useQuery({
+    queryKey: queryKeys.musicianProfile(userId),
+    queryFn: () => musiciansApi.getByUserId(userId),
+    enabled: Boolean(userId),
   });
 }
 
@@ -211,6 +231,21 @@ export function useUpdateMyProfileMutation() {
     mutationFn: (body: UpdateMyProfileRequest) => profilesApi.updateMe(body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.myProfile });
+      void queryClient.invalidateQueries({ queryKey: ['musicians'] });
+      void refreshUser();
+    },
+  });
+}
+
+export function useUploadAvatarMutation() {
+  const queryClient = useQueryClient();
+  const { refreshUser } = useAuth();
+  return useMutation({
+    mutationFn: (formData: FormData) => profilesApi.uploadAvatar(formData),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myProfile });
+      void queryClient.invalidateQueries({ queryKey: ['musicians'] });
+      void queryClient.invalidateQueries({ queryKey: ['gigs'] });
       void refreshUser();
     },
   });

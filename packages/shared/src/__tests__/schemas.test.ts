@@ -3,7 +3,9 @@ import {
   APPLICATION_STATUSES,
   createGigRequestSchema,
   hasStrictTimeOverlap,
+  listMusiciansQuerySchema,
   normalizeMexicanWhatsappPhone,
+  normalizeProficiencyLevel,
   revokeApplicationRequestSchema,
   updateMyProfileRequestSchema,
   whatsappPhoneSchema,
@@ -122,5 +124,60 @@ describe('@hueso/shared contracts', () => {
       genreIds: [1],
     });
     expect(validGig.success).toBe(true);
+  });
+
+  it('validates enriched Phase 6 profile constraints and musician directory query schema', () => {
+    const baseProfile = {
+      displayName: 'Elena Sax',
+      municipalityId: 1,
+      yearsExperience: 5,
+      ownsInstrument: true,
+      ownsTransportation: false,
+      instruments: [{ instrumentId: 1, isPrimary: true }],
+      genreIds: [1],
+      portfolioLinks: [],
+    };
+
+    const bio600 = updateMyProfileRequestSchema.safeParse({
+      ...baseProfile,
+      bio: 'a'.repeat(600),
+      portfolioLinks: [
+        { platform: 'FACEBOOK', url: 'https://facebook.com/elenasax' },
+        { platform: 'WEBSITE', label: 'Portafolio', url: 'https://elenasax.mx' },
+      ],
+    });
+    expect(bio600.success).toBe(true);
+    if (bio600.success) {
+      expect(bio600.data.instruments[0]?.proficiencyLevel).toBe('INTERMEDIATE');
+    }
+
+    const bio601 = updateMyProfileRequestSchema.safeParse({
+      ...baseProfile,
+      bio: 'a'.repeat(601),
+    });
+    expect(bio601.success).toBe(false);
+
+    const sevenLinks = updateMyProfileRequestSchema.safeParse({
+      ...baseProfile,
+      portfolioLinks: Array.from({ length: 7 }, (_, i) => ({
+        platform: 'INSTAGRAM' as const,
+        url: `https://instagram.com/user${i}`,
+      })),
+    });
+    expect(sevenLinks.success).toBe(false);
+
+    expect(normalizeProficiencyLevel('BEGINNER')).toBe('BASIC');
+    expect(normalizeProficiencyLevel('PROFESSIONAL')).toBe('PRO');
+    const parsedQuery = listMusiciansQuerySchema.parse({
+      q: 'coita',
+      instrumentId: '3',
+      experienceLevel: 'PROFESSIONAL',
+      page: '2',
+      pageSize: '12',
+    });
+    expect(parsedQuery.instrumentId).toBe(3);
+    expect(parsedQuery.experienceLevel).toBe('PROFESSIONAL');
+    expect(parsedQuery.page).toBe(2);
+    expect(parsedQuery.pageSize).toBe(12);
   });
 });

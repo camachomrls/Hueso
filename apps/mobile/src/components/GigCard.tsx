@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { DRESS_CODE_LABELS, GIG_STATUS_LABELS, type GigSummaryDto } from '@hueso/shared';
+import { DRESS_CODE_LABELS, type GigSummaryDto } from '@hueso/shared';
 import React from 'react';
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import {
@@ -9,8 +9,9 @@ import {
   formatMxn,
   getTodayIsoDate,
 } from '../lib/format';
+import { getGigStatusPresentation } from '../lib/status-ui';
 import { useTheme } from '../theme/theme-context';
-import { spacing, tabularNums, typography } from '../theme/tokens';
+import { radii, spacing, tabularNums, typography } from '../theme/tokens';
 import { Badge } from './ui/Badge';
 import { Card } from './ui/Card';
 
@@ -24,46 +25,26 @@ interface GigCardProps {
 export function GigCard({ gig, onPress, extraFooter, style }: GigCardProps) {
   const { colors } = useTheme();
   const isToday = gig.eventDate === getTodayIsoDate();
-
-  const statusTone =
-    gig.status === 'OPEN'
-      ? 'success'
-      : gig.status === 'FILLED'
-        ? 'accent'
-        : gig.status === 'CANCELLED'
-          ? 'danger'
-          : 'neutral';
+  const statusUi = getGigStatusPresentation(gig.status);
 
   const applicantsLabel =
     gig.applicantsCount === 0
-      ? 'Sé el primero en postularte'
+      ? 'Sé el primero'
       : gig.applicantsCount === 1
-        ? '1 postulación'
-        : `${gig.applicantsCount} postulaciones`;
+        ? '1 postulado'
+        : `${gig.applicantsCount} postulados`;
 
   return (
     <Card onPress={onPress} accentLeft={gig.isUrgent} style={{ ...styles.card, ...style }}>
-      <View
-        style={[
-          styles.topRow,
-          gig.isUrgent && {
-            backgroundColor: colors.urgentStripBg,
-            marginHorizontal: -spacing.lg,
-            marginTop: -spacing.lg,
-            paddingHorizontal: spacing.lg,
-            paddingTop: spacing.md,
-            paddingBottom: spacing.sm,
-            borderBottomWidth: 1,
-            borderBottomColor: colors.border,
-          },
-        ]}
-      >
+      <View style={styles.topRow}>
         <View style={styles.badgesRow}>
           {gig.isUrgent ? (
             <Badge label={isToday ? 'URGENTE · HOY' : 'URGENTE'} tone="urgent" />
-          ) : null}
+          ) : (
+            <Badge label={formatGigDate(gig.eventDate)} tone="neutral" />
+          )}
           {gig.status !== 'OPEN' ? (
-            <Badge label={GIG_STATUS_LABELS[gig.status]} tone={statusTone} />
+            <Badge label={statusUi.label} tone={statusUi.tone} showDot={statusUi.showDot} />
           ) : null}
           {gig.hasApplied ? <Badge label="Postulado" tone="accent" /> : null}
         </View>
@@ -74,24 +55,6 @@ export function GigCard({ gig, onPress, extraFooter, style }: GigCardProps) {
         <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={2}>
           {gig.title}
         </Text>
-
-        <View style={styles.metaList}>
-          <View style={styles.metaRow}>
-            <Ionicons name="calendar-outline" size={14} color={colors.textSecondary} />
-            <Text style={[styles.metaText, tabularNums, { color: colors.textSecondary }]}>
-              {formatGigDate(gig.eventDate)} ·{' '}
-              {formatGigTimeRange(gig.startTime, gig.endTime, gig.endsNextDay)}
-            </Text>
-          </View>
-
-          <View style={styles.metaRow}>
-            <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
-            <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
-              {formatMunicipalityShort(gig.municipality.name, gig.state.code)}
-              {gig.zoneDetail ? ` · ${gig.zoneDetail}` : ''}
-            </Text>
-          </View>
-        </View>
 
         <View style={styles.tagsRow}>
           {gig.instruments.slice(0, 3).map((item) => (
@@ -105,16 +68,38 @@ export function GigCard({ gig, onPress, extraFooter, style }: GigCardProps) {
             <Badge key={genre.id} label={genre.name} tone="neutral" />
           ))}
         </View>
+
+        {/* Backstage ticket metadata container */}
+        <View
+          style={[
+            styles.metaBox,
+            { backgroundColor: colors.innerCard, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.metaRow}>
+            <Ionicons name="time-outline" size={14} color={colors.accent} />
+            <Text style={[styles.metaText, tabularNums, { color: colors.textPrimary }]}>
+              {gig.isUrgent ? `${formatGigDate(gig.eventDate)} · ` : ''}
+              {formatGigTimeRange(gig.startTime, gig.endTime, gig.endsNextDay)}
+            </Text>
+          </View>
+
+          <View style={styles.metaRow}>
+            <Ionicons name="location-outline" size={14} color={colors.accent} />
+            <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
+              {formatMunicipalityShort(gig.municipality.name, gig.state.code)}
+              {gig.zoneDetail ? ` · ${gig.zoneDetail}` : ''}
+            </Text>
+          </View>
+        </View>
       </View>
 
       {extraFooter ?? (
-        <View style={[styles.footer, { borderTopColor: colors.border }]}>
-          <View style={styles.dressWrap}>
-            <Ionicons name="shirt-outline" size={13} color={colors.textMuted} />
-            <Text style={[styles.footerMeta, { color: colors.textSecondary }]} numberOfLines={1}>
-              {DRESS_CODE_LABELS[gig.dressCode]} · {gig.acceptedCount}/{gig.slotsNeeded}
-            </Text>
-          </View>
+        <View style={styles.footer}>
+          <Text style={[styles.footerMeta, { color: colors.textSecondary }]} numberOfLines={1}>
+            Vestimenta: {DRESS_CODE_LABELS[gig.dressCode]}
+            {gig.slotsNeeded > 1 ? ` · ${gig.acceptedCount}/${gig.slotsNeeded}` : ''}
+          </Text>
           <Text
             style={[
               styles.applicantsText,
@@ -133,7 +118,7 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     justifyContent: 'space-between',
-    overflow: 'hidden',
+    gap: spacing.md,
   },
   topRow: {
     flexDirection: 'row',
@@ -157,8 +142,18 @@ const styles = StyleSheet.create({
   title: {
     ...typography.h3,
   },
-  metaList: {
+  tagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  metaBox: {
+    borderWidth: 1,
+    borderRadius: radii.sm,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.sm,
     gap: 5,
+    marginTop: 2,
   },
   metaRow: {
     flexDirection: 'row',
@@ -169,34 +164,18 @@ const styles = StyleSheet.create({
     ...typography.caption,
     flex: 1,
   },
-  tagsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    marginTop: 2,
-  },
   footer: {
-    borderTopWidth: 1,
-    paddingTop: spacing.sm,
-    marginTop: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  dressWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    flex: 1,
-  },
   footerMeta: {
-    ...typography.micro,
-    letterSpacing: 0,
+    ...typography.caption,
+    flex: 1,
   },
   applicantsText: {
     ...typography.captionStrong,
     ...tabularNums,
-    fontSize: 12,
   },
 });

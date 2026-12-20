@@ -856,6 +856,7 @@ export class PostgresGigsRepository implements GigsRepository {
             organizerDisplayName: row.organizerProfile.displayName,
           },
           whatsappHandoff: handoff,
+          whatsappHandoffUrl: handoff ? handoff.url : null,
         };
       }
 

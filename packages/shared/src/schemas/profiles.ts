@@ -10,7 +10,7 @@ import { isoDateTimeSchema, localTimeSchema, uuidSchema, whatsappPhoneSchema } f
 
 export const profileInstrumentInputSchema = z.object({
   instrumentId: z.number().int().positive(),
-  proficiencyLevel: proficiencyLevelSchema,
+  proficiencyLevel: proficiencyLevelSchema.default('INTERMEDIATE'),
   isPrimary: z.boolean(),
 });
 export type ProfileInstrumentInput = z.infer<typeof profileInstrumentInputSchema>;
@@ -20,8 +20,8 @@ export const profilePortfolioLinkInputSchema = z.object({
   label: z
     .string()
     .trim()
-    .min(1, { message: 'Agrega una etiqueta para el enlace' })
-    .max(60, { message: 'La etiqueta no puede exceder 60 caracteres' }),
+    .max(60, { message: 'La etiqueta no puede exceder 60 caracteres' })
+    .optional(),
   url: z
     .string()
     .trim()
@@ -43,7 +43,7 @@ export const updateMyProfileRequestSchema = z
     bio: z
       .string()
       .trim()
-      .max(500, { message: 'La semblanza no puede exceder 500 caracteres' })
+      .max(600, { message: 'La semblanza no puede exceder 600 caracteres' })
       .nullable()
       .optional(),
     yearsExperience: z
@@ -62,7 +62,7 @@ export const updateMyProfileRequestSchema = z
       .max(15, { message: 'Puedes seleccionar hasta 15 géneros' }),
     portfolioLinks: z
       .array(profilePortfolioLinkInputSchema)
-      .max(8, { message: 'Puedes agregar hasta 8 enlaces de portafolio' }),
+      .max(6, { message: 'Puedes agregar hasta 6 enlaces de portafolio' }),
   })
   .superRefine((data, ctx) => {
     const instrumentIds = data.instruments.map((item) => item.instrumentId);
@@ -94,6 +94,81 @@ export const updateMyProfileRequestSchema = z
     }
   });
 export type UpdateMyProfileRequest = z.infer<typeof updateMyProfileRequestSchema>;
+
+export const patchMyProfileRequestSchema = z
+  .object({
+    displayName: z
+      .string()
+      .trim()
+      .min(2, { message: 'Tu nombre debe tener al menos 2 caracteres' })
+      .max(120, { message: 'Tu nombre no puede exceder 120 caracteres' })
+      .optional(),
+    municipalityId: z.number().int().positive({ message: 'Selecciona tu municipio' }).optional(),
+    bio: z
+      .string()
+      .trim()
+      .max(600, { message: 'La semblanza no puede exceder 600 caracteres' })
+      .nullable()
+      .optional(),
+    yearsExperience: z
+      .number()
+      .int()
+      .min(0, { message: 'Los años de experiencia no pueden ser negativos' })
+      .max(80, { message: 'Ingresa un número válido de años de experiencia' })
+      .optional(),
+    whatsappPhone: whatsappPhoneSchema.nullable().optional(),
+    ownsInstrument: z.boolean().optional(),
+    ownsTransportation: z.boolean().optional(),
+    instruments: z
+      .array(profileInstrumentInputSchema)
+      .max(10, { message: 'Puedes registrar hasta 10 instrumentos' })
+      .optional(),
+    genreIds: z
+      .array(z.number().int().positive())
+      .max(15, { message: 'Puedes seleccionar hasta 15 géneros' })
+      .optional(),
+    portfolioLinks: z
+      .array(profilePortfolioLinkInputSchema)
+      .max(6, { message: 'Puedes agregar hasta 6 enlaces de portafolio' })
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.instruments) {
+      const instrumentIds = data.instruments.map((item) => item.instrumentId);
+      if (new Set(instrumentIds).size !== instrumentIds.length) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['instruments'],
+          message: 'No puedes repetir el mismo instrumento en tu perfil',
+        });
+      }
+
+      if (data.instruments.length > 0) {
+        const primaryCount = data.instruments.filter((item) => item.isPrimary).length;
+        if (primaryCount !== 1) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['instruments'],
+            message: 'Debes marcar exactamente un instrumento como principal',
+          });
+        }
+      }
+    }
+
+    if (data.genreIds && new Set(data.genreIds).size !== data.genreIds.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['genreIds'],
+        message: 'No puedes repetir géneros musicales',
+      });
+    }
+  });
+export type PatchMyProfileRequest = z.infer<typeof patchMyProfileRequestSchema>;
+
+export const uploadAvatarResponseSchema = z.object({
+  avatarUrl: z.string().url(),
+});
+export type UploadAvatarResponse = z.infer<typeof uploadAvatarResponseSchema>;
 
 export const weeklyAvailabilitySlotSchema = z
   .object({
@@ -176,6 +251,7 @@ export const publicProfileSchema = z.object({
   id: uuidSchema,
   userId: uuidSchema,
   displayName: z.string(),
+  avatarUrl: z.string().nullable(),
   location: profileLocationDtoSchema.nullable(),
   bio: z.string().nullable(),
   yearsExperience: z.number().int(),

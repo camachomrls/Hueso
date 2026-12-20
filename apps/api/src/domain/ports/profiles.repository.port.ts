@@ -2,16 +2,25 @@ import type {
   BlockedDateDto,
   BlockedDatesQuery,
   CreateBlockedDateRequest,
+  ListMusiciansQuery,
+  MusicianDirectoryCardDto,
   MyProfileDto,
+  PatchMyProfileRequest,
+  PublicMusicianProfileDto,
   PublicProfileDto,
   UpdateMyProfileRequest,
   WeeklyAvailabilitySlotDto,
 } from '@hueso/shared';
+import type { PaginatedResult } from './gigs.repository.port.js';
 
 export interface ProfilesRepository {
   findMyProfileByUserId(userId: string): Promise<MyProfileDto | null>;
   findPublicProfileById(profileId: string): Promise<PublicProfileDto | null>;
+  findPublicMusicianByUserId(userId: string): Promise<PublicMusicianProfileDto | null>;
+  listMusicians(query: ListMusiciansQuery): Promise<PaginatedResult<MusicianDirectoryCardDto>>;
   updateMyProfileByUserId(userId: string, input: UpdateMyProfileRequest): Promise<MyProfileDto>;
+  patchMyProfileByUserId(userId: string, input: PatchMyProfileRequest): Promise<MyProfileDto>;
+  updateAvatarUrlByUserId(userId: string, avatarUrl: string): Promise<string>;
   replaceWeeklyAvailability(
     userId: string,
     slots: WeeklyAvailabilitySlotDto[],

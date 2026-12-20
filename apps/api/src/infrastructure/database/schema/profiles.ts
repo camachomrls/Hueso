@@ -33,6 +33,7 @@ export const musicianProfiles = pgTable(
       .unique()
       .references(() => users.id, { onDelete: 'cascade' }),
     displayName: varchar('display_name', { length: 120 }).notNull(),
+    avatarUrl: text('avatar_url'),
     municipalityId: integer('municipality_id').references(() => municipalities.id, {
       onDelete: 'set null',
     }),
@@ -51,7 +52,7 @@ export const musicianProfiles = pgTable(
     check('musician_profiles_years_experience_chk', sql`${t.yearsExperience} >= 0`),
     check(
       'musician_profiles_bio_length_chk',
-      sql`${t.bio} IS NULL OR char_length(${t.bio}) <= 500`,
+      sql`${t.bio} IS NULL OR char_length(${t.bio}) <= 600`,
     ),
   ],
 );

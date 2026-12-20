@@ -44,6 +44,7 @@ export const authUserSchema = z.object({
   email: z.string().email(),
   profileId: uuidSchema,
   displayName: z.string(),
+  avatarUrl: z.string().nullable(),
   whatsappPhone: z.string().nullable(),
   isProfileComplete: z.boolean(),
   isVerified: z.boolean(),

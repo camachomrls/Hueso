@@ -19,15 +19,19 @@ import {
   type GigSummaryDto,
   type ListApplicationsQuery,
   type ListGigsQuery,
+  type ListMusiciansQuery,
   type ListMyGigsQuery,
   type LocationsQuery,
   type LocationsResponse,
   type LoginRequest,
+  type MusicianDirectoryCardDto,
   type MyApplicationDto,
   type MyGigSummaryDto,
   type MyProfileDto,
   type OrganizerApplicationDto,
   type PaginationMeta,
+  type PatchMyProfileRequest,
+  type PublicMusicianProfileDto,
   type PublicProfileDto,
   type RegisterRequest,
   type ResetPasswordRequest,
@@ -37,6 +41,7 @@ import {
   type UpdateGigStatusRequest,
   type UpdateMyProfileRequest,
   type UpdateWeeklyAvailabilityRequest,
+  type UploadAvatarResponse,
   type WeeklyAvailabilitySlotDto,
 } from '@hueso/shared';
 import { clearTokens, loadTokens, saveTokens } from './storage';
@@ -212,6 +217,45 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
   return (await response.json()) as T;
 }
 
+async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
+  const execute = async (overrideToken?: string): Promise<Response> => {
+    const headers: Record<string, string> = {};
+    const token = overrideToken ?? (await loadTokens())?.accessToken;
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    try {
+      return await fetch(`${getApiBaseUrl()}${path}`, {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
+    } catch {
+      throw new ApiClientError({
+        status: 0,
+        code: ERROR_CODES.INTERNAL_SERVER_ERROR,
+        message:
+          'Sin conexión con el servidor de Hueso. Verifica tu red o que la API esté encendida.',
+      });
+    }
+  };
+
+  let response = await execute();
+  if (response.status === 401) {
+    const newAccessToken = await refreshAccessTokenSingleFlight();
+    if (newAccessToken) {
+      response = await execute(newAccessToken);
+    }
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as T;
+}
+
 export interface PaginatedResponse<T> {
   data: T[];
   pagination: PaginationMeta;
@@ -268,6 +312,10 @@ export const profilesApi = {
   getMe: () => apiRequest<MyProfileDto>('/api/v1/profiles/me'),
   updateMe: (body: UpdateMyProfileRequest) =>
     apiRequest<MyProfileDto>('/api/v1/profiles/me', { method: 'PUT', body }),
+  patchMe: (body: PatchMyProfileRequest) =>
+    apiRequest<MyProfileDto>('/api/v1/profiles/me', { method: 'PATCH', body }),
+  uploadAvatar: (formData: FormData) =>
+    apiUpload<UploadAvatarResponse>('/api/v1/profiles/me/avatar', formData),
   getPublic: (profileId: string) =>
     apiRequest<PublicProfileDto>(`/api/v1/profiles/${profileId}`, { auth: false }),
   updateWeeklyAvailability: (body: UpdateWeeklyAvailabilityRequest) =>
@@ -288,6 +336,16 @@ export const profilesApi = {
     apiRequest<void>(`/api/v1/profiles/me/availability/blocked/${slotId}`, {
       method: 'DELETE',
     }),
+};
+
+export const musiciansApi = {
+  list: (query: Partial<ListMusiciansQuery>) =>
+    apiRequest<PaginatedResponse<MusicianDirectoryCardDto>>(
+      `/api/v1/musicians${buildQueryString(query)}`,
+      { auth: false },
+    ),
+  getByUserId: (userId: string) =>
+    apiRequest<PublicMusicianProfileDto>(`/api/v1/musicians/${userId}`, { auth: false }),
 };
 
 export const gigsApi = {

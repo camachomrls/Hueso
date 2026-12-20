@@ -1,6 +1,11 @@
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
+import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { ERROR_CODES } from '@hueso/shared';
@@ -18,6 +23,7 @@ import {
   ProfilesService,
 } from '../application/index.js';
 import type { EmailSender } from '../domain/ports/email-sender.port.js';
+import { MAX_AVATAR_BYTES, type MediaStoragePort } from '../domain/ports/media-storage.port.js';
 import type { AppEnv } from '../infrastructure/config/env.js';
 import type { AppDatabase } from '../infrastructure/database/client.js';
 import { PostgresApplicationsRepository } from '../infrastructure/database/repositories/postgres-applications.repository.js';
@@ -27,6 +33,8 @@ import { PostgresGigsRepository } from '../infrastructure/database/repositories/
 import { PostgresProfilesRepository } from '../infrastructure/database/repositories/postgres-profiles.repository.js';
 import { ConsoleEmailSender } from '../infrastructure/email/console-email-sender.js';
 import { ResendEmailSender } from '../infrastructure/email/resend-email-sender.js';
+import { CloudinaryMediaStorage } from '../infrastructure/media/cloudinary-media-storage.js';
+import { LocalDevMediaStorage } from '../infrastructure/media/local-dev-media-storage.js';
 import { Argon2PasswordHasher } from '../infrastructure/security/argon2-password-hasher.js';
 import { JwtTokenService } from '../infrastructure/security/jwt-token-service.js';
 import { registerErrorHandlers } from './error-handler.js';
@@ -36,13 +44,19 @@ import { registerAuthRoutes } from './routes/auth.routes.js';
 import { registerCatalogsRoutes } from './routes/catalogs.routes.js';
 import { registerGigsRoutes } from './routes/gigs.routes.js';
 import { registerHealthRoutes } from './routes/health.routes.js';
+import { registerMusiciansRoutes } from './routes/musicians.routes.js';
 import { registerProfilesRoutes } from './routes/profiles.routes.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const apiRoot = path.resolve(__dirname, '../..');
 
 export interface BuildAppOptions {
   env: AppEnv;
   db?: AppDatabase;
   checkDbHealth: () => Promise<boolean>;
   emailSender?: EmailSender;
+  mediaStorage?: MediaStoragePort;
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
@@ -61,6 +75,14 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   await app.register(helmet, {
     contentSecurityPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  });
+
+  await app.register(multipart, {
+    limits: {
+      fileSize: MAX_AVATAR_BYTES,
+      files: 1,
+    },
   });
 
   const allowedOrigins = options.env.CORS_ORIGIN.split(',')
@@ -155,8 +177,41 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       emailSender,
       options.env.WEB_APP_URL,
     );
+    const hasCloudinary = Boolean(
+      options.env.CLOUDINARY_CLOUD_NAME &&
+      options.env.CLOUDINARY_API_KEY &&
+      options.env.CLOUDINARY_API_SECRET,
+    );
+    const uploadsDir = path.resolve(apiRoot, 'uploads/avatars');
+
+    if (!options.mediaStorage && !hasCloudinary && options.env.NODE_ENV !== 'test') {
+      mkdirSync(uploadsDir, { recursive: true });
+      await app.register(fastifyStatic, {
+        root: uploadsDir,
+        prefix: '/uploads/avatars/',
+        decorateReply: false,
+      });
+    }
+
+    const mediaStorage: MediaStoragePort =
+      options.mediaStorage ??
+      (hasCloudinary
+        ? new CloudinaryMediaStorage({
+            cloudName: options.env.CLOUDINARY_CLOUD_NAME!,
+            apiKey: options.env.CLOUDINARY_API_KEY!,
+            apiSecret: options.env.CLOUDINARY_API_SECRET!,
+          })
+        : new LocalDevMediaStorage({
+            uploadsDir,
+            defaultBaseUrl: `http://localhost:${options.env.PORT}`,
+            memoryOnly: options.env.NODE_ENV === 'test',
+          }));
+
     const catalogsService = new CatalogsService(new PostgresCatalogsRepository(options.db));
-    const profilesService = new ProfilesService(new PostgresProfilesRepository(options.db));
+    const profilesService = new ProfilesService(
+      new PostgresProfilesRepository(options.db),
+      mediaStorage,
+    );
     const gigsService = new GigsService(new PostgresGigsRepository(options.db));
     const applicationsService = new ApplicationsService(
       new PostgresApplicationsRepository(options.db),
@@ -164,7 +219,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
     await app.register(registerAuthRoutes, { authService });
     await app.register(registerCatalogsRoutes, { catalogsService });
-    await app.register(registerProfilesRoutes, { profilesService });
+    await app.register(registerProfilesRoutes, { profilesService, defaultPort: options.env.PORT });
+    await app.register(registerMusiciansRoutes, { profilesService });
     await app.register(registerGigsRoutes, { gigsService });
     await app.register(registerApplicationsRoutes, { applicationsService });
   }

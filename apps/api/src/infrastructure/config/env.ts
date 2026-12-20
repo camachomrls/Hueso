@@ -27,6 +27,18 @@ const envSchema = z
       .string()
       .default('Hueso <no-reply@hueso.mx>')
       .transform((value) => (value.trim().length > 0 ? value.trim() : 'Hueso <no-reply@hueso.mx>')),
+    CLOUDINARY_CLOUD_NAME: z
+      .string()
+      .optional()
+      .transform((value) => (value && value.trim().length > 0 ? value.trim() : undefined)),
+    CLOUDINARY_API_KEY: z
+      .string()
+      .optional()
+      .transform((value) => (value && value.trim().length > 0 ? value.trim() : undefined)),
+    CLOUDINARY_API_SECRET: z
+      .string()
+      .optional()
+      .transform((value) => (value && value.trim().length > 0 ? value.trim() : undefined)),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

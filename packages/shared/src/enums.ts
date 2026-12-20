@@ -27,15 +27,38 @@ export type ProficiencyLevel = (typeof PROFICIENCY_LEVELS)[number];
 export const proficiencyLevelSchema = z.enum(PROFICIENCY_LEVELS);
 
 export const PORTFOLIO_PLATFORMS = [
-  'YOUTUBE',
   'INSTAGRAM',
+  'YOUTUBE',
   'TIKTOK',
   'SPOTIFY',
+  'FACEBOOK',
+  'WEBSITE',
   'SOUNDCLOUD',
   'OTHER',
 ] as const;
 export type PortfolioPlatform = (typeof PORTFOLIO_PLATFORMS)[number];
 export const portfolioPlatformSchema = z.enum(PORTFOLIO_PLATFORMS);
+
+export const EXPERIENCE_LEVEL_QUERY_VALUES = [
+  'BEGINNER',
+  'BASIC',
+  'INTERMEDIATE',
+  'ADVANCED',
+  'PRO',
+  'PROFESSIONAL',
+] as const;
+export type ExperienceLevelQueryValue = (typeof EXPERIENCE_LEVEL_QUERY_VALUES)[number];
+export const experienceLevelQuerySchema = z.enum(EXPERIENCE_LEVEL_QUERY_VALUES);
+
+export function normalizeProficiencyLevel(value: ExperienceLevelQueryValue): ProficiencyLevel {
+  if (value === 'BEGINNER') {
+    return 'BASIC';
+  }
+  if (value === 'PROFESSIONAL') {
+    return 'PRO';
+  }
+  return value;
+}
 
 export const BLOCKED_DATE_SOURCES = ['MANUAL', 'GIG_ACCEPTED'] as const;
 export type BlockedDateSource = (typeof BLOCKED_DATE_SOURCES)[number];
@@ -78,17 +101,19 @@ export const DRESS_CODE_LABELS: Record<DressCode, string> = {
 };
 
 export const PROFICIENCY_LEVEL_LABELS: Record<ProficiencyLevel, string> = {
-  BASIC: 'Básico',
+  BASIC: 'Principiante',
   INTERMEDIATE: 'Intermedio',
   ADVANCED: 'Avanzado',
   PRO: 'Profesional',
 };
 
 export const PORTFOLIO_PLATFORM_LABELS: Record<PortfolioPlatform, string> = {
-  YOUTUBE: 'YouTube',
   INSTAGRAM: 'Instagram',
+  YOUTUBE: 'YouTube',
   TIKTOK: 'TikTok',
   SPOTIFY: 'Spotify',
+  FACEBOOK: 'Facebook',
+  WEBSITE: 'Sitio web',
   SOUNDCLOUD: 'SoundCloud',
   OTHER: 'Otro enlace',
 };

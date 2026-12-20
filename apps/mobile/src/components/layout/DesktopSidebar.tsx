@@ -3,10 +3,11 @@ import { useRouter, useSegments } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../lib/auth-context';
-import { formatMunicipalityShort, getInitials } from '../../lib/format';
+import { formatMunicipalityShort } from '../../lib/format';
 import { useMyProfileQuery } from '../../lib/query-hooks';
 import { useTheme } from '../../theme/theme-context';
 import { radii, spacing, typography } from '../../theme/tokens';
+import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { BrandWordmark } from './BrandWordmark';
 
@@ -114,19 +115,11 @@ export function DesktopSidebar({ activeTabOverride }: DesktopSidebarProps) {
 
       <View style={[styles.footer, { borderTopColor: colors.border }]}>
         <Pressable style={styles.userRow} onPress={() => router.navigate('/(tabs)/profile')}>
-          <View
-            style={[
-              styles.avatar,
-              {
-                backgroundColor: colors.instrumentBg,
-                borderColor: colors.instrumentBorder,
-              },
-            ]}
-          >
-            <Text style={[styles.avatarText, { color: colors.instrumentText }]}>
-              {getInitials(displayName)}
-            </Text>
-          </View>
+          <Avatar
+            avatarUrl={myProfile?.avatarUrl ?? user?.avatarUrl}
+            displayName={displayName}
+            size="sm"
+          />
           <View style={styles.userMeta}>
             <Text style={[styles.userName, { color: colors.textPrimary }]} numberOfLines={1}>
               {displayName}

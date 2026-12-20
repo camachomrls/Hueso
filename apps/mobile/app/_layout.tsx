@@ -29,13 +29,10 @@ function RootNavigator() {
     InstrumentSans_600SemiBold: InstrumentSans600,
   });
 
-  const isDesktop = width >= breakpoints.desktop;
   const segList: string[] = segments;
   const inAuthGroup = segList[0] === '(auth)';
   const inResetRoute = inAuthGroup && segList[1] === 'reset-password';
-  const inTabsFeed =
-    segList[0] === '(tabs)' && (segList[1] === undefined || segList[1] === 'index');
-  const usesEspressoMobileHeader = !isDark && !isDesktop && inTabsFeed;
+  const usesDarkBackdrop = isDark || (inAuthGroup && width >= breakpoints.authSplit);
 
   if (isHydrating || (!fontsLoaded && !fontError)) {
     return (
@@ -60,7 +57,7 @@ function RootNavigator() {
 
   return (
     <>
-      <StatusBar style={isDark || usesEspressoMobileHeader ? 'light' : 'dark'} />
+      <StatusBar style={usesDarkBackdrop ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
@@ -70,6 +67,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="gig/[id]" />
+        <Stack.Screen name="musician/[id]" />
       </Stack>
     </>
   );

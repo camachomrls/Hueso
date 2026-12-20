@@ -2,26 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { registerRequestSchema } from '@hueso/shared';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LocationPickerModal } from '../../src/components/LocationPickerModal';
-import { BrandWordmark } from '../../src/components/layout/BrandWordmark';
+import { AuthStageShell } from '../../src/components/layout/AuthStageShell';
 import { Button } from '../../src/components/ui/Button';
-import { Card } from '../../src/components/ui/Card';
 import { Input } from '../../src/components/ui/Input';
-import { ScreenContainer } from '../../src/components/ui/ScreenContainer';
 import { ApiClientError } from '../../src/lib/api-client';
 import { useAuth } from '../../src/lib/auth-context';
 import { formatMunicipalityShort } from '../../src/lib/format';
 import { useTheme } from '../../src/theme/theme-context';
-import { contentWidths, radii, spacing, typography } from '../../src/theme/tokens';
+import { radii, spacing, typography } from '../../src/theme/tokens';
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -31,6 +21,7 @@ export default function RegisterScreen() {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [whatsappPhone, setWhatsappPhone] = useState('');
   const [selectedMunicipalityId, setSelectedMunicipalityId] = useState<number | undefined>(
     undefined,
@@ -82,116 +73,110 @@ export default function RegisterScreen() {
   };
 
   return (
-    <ScreenContainer maxWidth={contentWidths.auth} edges={['top', 'bottom', 'left', 'right']}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <>
+      <AuthStageShell
+        mode="register"
+        heading="Únete a la escena"
+        subtitle="Con una sola cuenta puedes cubrir suplencias y publicar huesos cuando te falte un músico."
       >
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.header}>
-            <BrandWordmark size="md" />
-            <Text style={[styles.title, { color: colors.textPrimary }]}>Crea tu cuenta</Text>
-            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-              Con una sola cuenta puedes cubrir suplencias y publicar huesos cuando te falte un
-              músico.
+        <View style={styles.form}>
+          {errorMsg ? (
+            <View
+              style={[
+                styles.errorBanner,
+                { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+              ]}
+            >
+              <Text style={[styles.errorBannerText, { color: colors.dangerText }]}>{errorMsg}</Text>
+            </View>
+          ) : null}
+
+          <Input
+            label="Nombre artístico o completo"
+            placeholder="Ej. Carlos Marimba"
+            leftIcon="person-outline"
+            value={displayName}
+            onChangeText={setDisplayName}
+            error={fieldErrors.displayName}
+          />
+
+          <Input
+            label="Correo electrónico"
+            placeholder="tu@correo.mx"
+            leftIcon="mail-outline"
+            autoCapitalize="none"
+            keyboardType="email-address"
+            value={email}
+            onChangeText={setEmail}
+            error={fieldErrors.email}
+          />
+
+          <Input
+            label="Contraseña (mínimo 8 caracteres)"
+            placeholder="••••••••"
+            leftIcon="lock-closed-outline"
+            secureTextEntry={!showPassword}
+            value={password}
+            onChangeText={setPassword}
+            error={fieldErrors.password}
+            rightElement={
+              <Pressable
+                onPress={() => setShowPassword((prev) => !prev)}
+                accessibilityLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                hitSlop={8}
+              >
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={19}
+                  color={colors.textSecondary}
+                />
+              </Pressable>
+            }
+          />
+
+          <Input
+            label="WhatsApp (10 dígitos, opcional ahora)"
+            placeholder="Ej. 961 123 4567"
+            leftIcon="logo-whatsapp"
+            keyboardType="phone-pad"
+            value={whatsappPhone}
+            onChangeText={setWhatsappPhone}
+            error={fieldErrors.whatsappPhone}
+            helperText="Privado: solo se muestra cuando aceptas o te aceptan en un hueso."
+          />
+
+          <View style={styles.muniSection}>
+            <Text style={[styles.muniLabel, { color: colors.textSoft }]}>
+              Ciudad / municipio (opcional)
             </Text>
+            <Pressable
+              onPress={() => setLocationModalOpen(true)}
+              style={[
+                styles.locationSelector,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons name="location-outline" size={18} color={colors.accent} />
+              <Text
+                style={[
+                  styles.locationSelectorText,
+                  { color: selectedLocationLabel ? colors.textPrimary : colors.textMuted },
+                ]}
+              >
+                {selectedLocationLabel || 'Buscar tu municipio (ej. Coita, Tuxtla, CDMX)...'}
+              </Text>
+              <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+            </Pressable>
           </View>
 
-          <Card style={styles.formCard}>
-            {errorMsg ? (
-              <View
-                style={[
-                  styles.errorBanner,
-                  {
-                    backgroundColor: colors.dangerBg,
-                    borderColor: colors.dangerBorder,
-                  },
-                ]}
-              >
-                <Text style={[styles.errorBannerText, { color: colors.dangerText }]}>
-                  {errorMsg}
-                </Text>
-              </View>
-            ) : null}
-
-            <Input
-              label="Nombre artístico o completo"
-              placeholder="Ej. Carlos Marimba"
-              value={displayName}
-              onChangeText={setDisplayName}
-              error={fieldErrors.displayName}
-            />
-
-            <Input
-              label="Correo electrónico"
-              placeholder="tu@correo.mx"
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={email}
-              onChangeText={setEmail}
-              error={fieldErrors.email}
-            />
-
-            <Input
-              label="Contraseña (mínimo 8 caracteres)"
-              placeholder="••••••••"
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-              error={fieldErrors.password}
-            />
-
-            <Input
-              label="WhatsApp (10 dígitos, opcional ahora)"
-              placeholder="Ej. 961 123 4567"
-              keyboardType="phone-pad"
-              value={whatsappPhone}
-              onChangeText={setWhatsappPhone}
-              error={fieldErrors.whatsappPhone}
-              helperText="Privado: solo se muestra cuando aceptas o te aceptan en un hueso."
-            />
-
-            <View style={styles.muniSection}>
-              <Text style={[styles.muniLabel, { color: colors.textSecondary }]}>
-                Ciudad / municipio (opcional)
-              </Text>
-              <Pressable
-                onPress={() => setLocationModalOpen(true)}
-                style={[
-                  styles.locationSelector,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                <Ionicons name="location-outline" size={18} color={colors.accent} />
-                <Text
-                  style={[
-                    styles.locationSelectorText,
-                    { color: selectedLocationLabel ? colors.textPrimary : colors.textMuted },
-                  ]}
-                >
-                  {selectedLocationLabel || 'Buscar tu municipio (ej. Coita, Tuxtla, CDMX)...'}
-                </Text>
-                <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
-              </Pressable>
-            </View>
-
-            <Button
-              title="Registrarme"
-              onPress={() => void handleRegister()}
-              loading={submitting}
-            />
-          </Card>
-
           <Button
-            title="Ya tengo cuenta — Iniciar sesión"
-            variant="ghost"
-            onPress={() => router.replace('/(auth)/login')}
+            title="Crear cuenta →"
+            onPress={() => void handleRegister()}
+            loading={submitting}
+            style={styles.submitBtn}
           />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </View>
+      </AuthStageShell>
 
       <LocationPickerModal
         visible={locationModalOpen}
@@ -208,30 +193,12 @@ export default function RegisterScreen() {
           }
         }}
       />
-    </ScreenContainer>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  scroll: {
-    flexGrow: 1,
-    padding: spacing.lg,
-    gap: spacing.lg,
-    justifyContent: 'center',
-  },
-  header: {
-    gap: spacing.xs,
-    marginTop: spacing.sm,
-  },
-  title: {
-    ...typography.h1,
-    marginTop: spacing.xs,
-  },
-  subtitle: {
-    ...typography.body,
-  },
-  formCard: {
+  form: {
     gap: spacing.md,
   },
   errorBanner: {
@@ -249,7 +216,7 @@ const styles = StyleSheet.create({
     ...typography.captionStrong,
   },
   locationSelector: {
-    minHeight: 46,
+    minHeight: 48,
     borderWidth: 1,
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
@@ -260,5 +227,9 @@ const styles = StyleSheet.create({
   locationSelectorText: {
     ...typography.body,
     flex: 1,
+  },
+  submitBtn: {
+    minHeight: 52,
+    marginTop: spacing.xs,
   },
 });

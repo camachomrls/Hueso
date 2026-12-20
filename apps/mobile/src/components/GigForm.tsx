@@ -20,13 +20,14 @@ import {
 import { formatMunicipalityShort, getTodayIsoDate, getTomorrowIsoDate } from '../lib/format';
 import { useCatalogBootstrapQuery, useMyProfileQuery } from '../lib/query-hooks';
 import { useTheme } from '../theme/theme-context';
-import { radii, spacing, tabularNums, typography } from '../theme/tokens';
+import { fonts, radii, spacing, tabularNums, typography } from '../theme/tokens';
 import { LocationPickerModal } from './LocationPickerModal';
 import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 import { Chip } from './ui/Chip';
 import { Input } from './ui/Input';
+import { SectionHeading } from './ui/SectionHeading';
 import { WhatsappRequiredBanner } from './ui/WhatsappRequiredBanner';
 
 export interface GigFormValues {
@@ -288,87 +289,19 @@ export function GigForm({
             </View>
           ) : null}
 
+          {/* Card 1: Title, Date & Schedule */}
           <Card style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              1. Datos del evento
-            </Text>
+            <SectionHeading title="Título, fecha y horario" />
+
             <Input
               label="Título del hueso"
-              placeholder="Ej. Suplencia urgente de trompeta o marimba"
+              placeholder="Ej. Se busca trompetista para boda"
+              leftIcon="create-outline"
+              surface="inner"
               value={title}
               onChangeText={setTitle}
               error={fieldErrors.title}
             />
-
-            <View
-              style={[
-                styles.switchRow,
-                { backgroundColor: colors.chipBg, borderColor: colors.border },
-              ]}
-            >
-              <View style={styles.switchTextCol}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>
-                  Suplencia urgente
-                </Text>
-                <Text style={[styles.helper, { color: colors.textMuted }]}>
-                  Destaca este hueso arriba del feed.
-                </Text>
-              </View>
-              <Switch
-                value={isUrgent}
-                onValueChange={setIsUrgent}
-                trackColor={{ false: colors.border, true: colors.urgent }}
-                thumbColor={isUrgent ? '#FFFFFF' : colors.textSecondary}
-              />
-            </View>
-
-            <View style={styles.fieldBlock}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>
-                Municipio / Ciudad
-              </Text>
-              <Pressable
-                disabled={lockScheduleAndLocation}
-                onPress={() => setLocationModalOpen(true)}
-                style={[
-                  styles.locationSelector,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: fieldErrors.municipalityId ? colors.dangerBorder : colors.border,
-                    opacity: lockScheduleAndLocation ? 0.6 : 1,
-                  },
-                ]}
-              >
-                <Ionicons name="location-outline" size={18} color={colors.accent} />
-                <Text
-                  style={[
-                    styles.locationSelectorText,
-                    { color: locationLabel ? colors.textPrimary : colors.textMuted },
-                  ]}
-                >
-                  {locationLabel || 'Buscar municipio (ej. Coita, Tuxtla, CDMX)...'}
-                </Text>
-                <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
-              </Pressable>
-              {fieldErrors.municipalityId ? (
-                <Text style={[styles.errorText, { color: colors.dangerText }]}>
-                  {fieldErrors.municipalityId}
-                </Text>
-              ) : null}
-            </View>
-
-            <Input
-              label="Colonia, salón o zona (opcional)"
-              placeholder="Ej. Salón Terán, Zona Centro..."
-              value={zoneDetail}
-              onChangeText={setZoneDetail}
-              error={fieldErrors.zoneDetail}
-            />
-          </Card>
-
-          <Card style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              2. Fecha, horario y pago
-            </Text>
 
             {!lockScheduleAndLocation ? (
               <View style={styles.quickDateRow}>
@@ -388,6 +321,8 @@ export function GigForm({
             <Input
               label="Fecha del evento (AAAA-MM-DD)"
               placeholder="2026-12-20"
+              leftIcon="calendar-outline"
+              surface="inner"
               value={eventDate}
               onChangeText={setEventDate}
               editable={!lockScheduleAndLocation}
@@ -396,8 +331,10 @@ export function GigForm({
 
             <View style={styles.rowTwo}>
               <Input
-                label="Hora inicio (24h)"
+                label="Inicio (24h)"
                 placeholder="20:00"
+                leftIcon="time-outline"
+                surface="inner"
                 value={startTime}
                 onChangeText={setStartTime}
                 editable={!lockScheduleAndLocation}
@@ -405,8 +342,10 @@ export function GigForm({
                 containerStyle={styles.flex}
               />
               <Input
-                label="Hora fin (24h)"
+                label="Fin (24h)"
                 placeholder="02:00"
+                leftIcon="time-outline"
+                surface="inner"
                 value={endTime}
                 onChangeText={setEndTime}
                 editable={!lockScheduleAndLocation}
@@ -418,24 +357,83 @@ export function GigForm({
             {isOvernight ? (
               <Badge label="Termina en la madrugada del día siguiente (+1 día)" tone="accent" />
             ) : null}
+          </Card>
+
+          {/* Card 2: Location */}
+          <Card style={styles.section}>
+            <SectionHeading title="Ubicación" />
+
+            <View style={styles.fieldBlock}>
+              <Text style={[styles.label, { color: colors.textSoft }]}>Municipio</Text>
+              <Pressable
+                disabled={lockScheduleAndLocation}
+                onPress={() => setLocationModalOpen(true)}
+                style={[
+                  styles.locationSelector,
+                  {
+                    backgroundColor: colors.innerCard,
+                    borderColor: fieldErrors.municipalityId ? colors.dangerBorder : colors.border,
+                    opacity: lockScheduleAndLocation ? 0.6 : 1,
+                  },
+                ]}
+              >
+                <Ionicons name="location-outline" size={18} color={colors.accent} />
+                <Text
+                  style={[
+                    styles.locationSelectorText,
+                    { color: locationLabel ? colors.textPrimary : colors.textMuted },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {locationLabel || 'Buscar municipio (ej. Coita, Tuxtla, CDMX)...'}
+                </Text>
+                <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+              </Pressable>
+              {fieldErrors.municipalityId ? (
+                <Text style={[styles.errorText, { color: colors.dangerText }]}>
+                  {fieldErrors.municipalityId}
+                </Text>
+              ) : null}
+            </View>
+
+            <Input
+              label="Zona / referencia (opcional)"
+              placeholder="Ej. Salón campestre, salida poniente"
+              leftIcon="navigate-outline"
+              surface="inner"
+              value={zoneDetail}
+              onChangeText={setZoneDetail}
+              error={fieldErrors.zoneDetail}
+            />
+          </Card>
+
+          {/* Card 3: Pay, Slots & Urgent Switch */}
+          <Card style={styles.section}>
+            <SectionHeading title="Pago y urgencia" />
 
             <View style={styles.rowTwo}>
               <Input
-                label="Pago estimado (MXN)"
+                label="Pago estimado MXN"
                 placeholder="1800"
+                surface="inner"
                 keyboardType="number-pad"
+                leftElement={<Text style={[styles.currencySign, { color: colors.accent }]}>$</Text>}
+                rightElement={
+                  <Text style={[styles.currencyCode, { color: colors.textMuted }]}>MXN</Text>
+                }
                 value={estimatedPay}
                 onChangeText={setEstimatedPay}
                 error={fieldErrors.estimatedPayMxn}
                 containerStyle={styles.flex}
               />
+
               <View style={styles.stepperCol}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Vacantes</Text>
+                <Text style={[styles.label, { color: colors.textSoft }]}>Vacantes</Text>
                 <View style={styles.stepper}>
                   <Pressable
                     style={[
                       styles.stepperBtn,
-                      { backgroundColor: colors.chipBg, borderColor: colors.border },
+                      { backgroundColor: colors.innerCard, borderColor: colors.border },
                     ]}
                     onPress={() => setSlotsNeeded((n) => Math.max(minSlots, n - 1))}
                   >
@@ -447,7 +445,7 @@ export function GigForm({
                   <Pressable
                     style={[
                       styles.stepperBtn,
-                      { backgroundColor: colors.chipBg, borderColor: colors.border },
+                      { backgroundColor: colors.innerCard, borderColor: colors.border },
                     ]}
                     onPress={() => setSlotsNeeded((n) => Math.min(20, n + 1))}
                   >
@@ -456,17 +454,42 @@ export function GigForm({
                 </View>
               </View>
             </View>
+
+            <View
+              style={[
+                styles.switchRow,
+                {
+                  backgroundColor: colors.innerCard,
+                  borderColor: isUrgent ? colors.urgent : colors.border,
+                },
+              ]}
+            >
+              <View style={styles.switchTitleRow}>
+                <View style={[styles.urgentDot, { backgroundColor: colors.urgent }]} />
+                <View style={styles.switchTextCol}>
+                  <Text style={[styles.switchLabel, { color: colors.textPrimary }]}>
+                    Marcar como urgente
+                  </Text>
+                  <Text style={[styles.helper, { color: colors.textMuted }]}>
+                    Destaca este hueso arriba del feed.
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={isUrgent}
+                onValueChange={setIsUrgent}
+                trackColor={{ false: colors.chipBg, true: colors.urgent }}
+                thumbColor={isUrgent ? '#FFFFFF' : colors.textSecondary}
+              />
+            </View>
           </Card>
 
+          {/* Card 4: Instruments, Genres, Dress Code & Notes */}
           <Card style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              3. Instrumentos y géneros
-            </Text>
+            <SectionHeading title="Instrumentos, géneros y detalles" />
 
             <View style={styles.fieldBlock}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>
-                Instrumentos requeridos
-              </Text>
+              <Text style={[styles.label, { color: colors.textSoft }]}>Instrumento requerido</Text>
               <View style={styles.wrapChips}>
                 {catalogs?.instruments.map((inst) => (
                   <Chip
@@ -486,7 +509,7 @@ export function GigForm({
 
             {instrumentIds.length > 1 ? (
               <View style={styles.fieldBlock}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>
+                <Text style={[styles.label, { color: colors.textSoft }]}>
                   Instrumento principal buscado
                 </Text>
                 <View style={styles.wrapChips}>
@@ -509,7 +532,7 @@ export function GigForm({
             ) : null}
 
             <View style={styles.fieldBlock}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Géneros musicales</Text>
+              <Text style={[styles.label, { color: colors.textSoft }]}>Géneros musicales</Text>
               <View style={styles.wrapChips}>
                 {catalogs?.genres.map((genre) => (
                   <Chip
@@ -526,27 +549,26 @@ export function GigForm({
                 </Text>
               ) : null}
             </View>
-          </Card>
 
-          <Card style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              4. Vestimenta y detalles
-            </Text>
-
-            <View style={styles.wrapChips}>
-              {DRESS_CODES.map((code) => (
-                <Chip
-                  key={code}
-                  label={DRESS_CODE_LABELS[code]}
-                  selected={dressCode === code}
-                  onPress={() => setDressCode(code)}
-                />
-              ))}
+            <View style={styles.fieldBlock}>
+              <Text style={[styles.label, { color: colors.textSoft }]}>Vestimenta</Text>
+              <View style={styles.wrapChips}>
+                {DRESS_CODES.map((code) => (
+                  <Chip
+                    key={code}
+                    label={DRESS_CODE_LABELS[code]}
+                    selected={dressCode === code}
+                    onPress={() => setDressCode(code)}
+                  />
+                ))}
+              </View>
             </View>
 
             <Input
               label="Detalles de vestimenta (opcional)"
               placeholder="Ej. Guayabera blanca y pantalón negro"
+              leftIcon="shirt-outline"
+              surface="inner"
               value={dressCodeNotes}
               onChangeText={setDressCodeNotes}
               error={fieldErrors.dressCodeNotes}
@@ -554,7 +576,8 @@ export function GigForm({
 
             <Input
               label="Notas de repertorio o logística (opcional)"
-              placeholder="Ej. Soundcheck 19:00, llevamos audio..."
+              placeholder="Ej. Llegar 30 min antes para prueba de sonido, llevamos audio..."
+              surface="inner"
               multiline
               value={notes}
               onChangeText={setNotes}
@@ -563,10 +586,10 @@ export function GigForm({
           </Card>
 
           <Button
-            title={submitLabel}
+            title={mode === 'create' ? `${submitLabel} →` : submitLabel}
             onPress={() => void handlePressSubmit()}
             loading={submitting}
-            icon={mode === 'edit' ? 'save-outline' : 'send-outline'}
+            style={styles.submitBtn}
           />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -595,11 +618,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   scroll: {
     padding: spacing.lg,
-    gap: spacing.lg,
+    gap: spacing.md,
     paddingBottom: spacing.xxl,
   },
   header: {
     gap: spacing.xs,
+    marginBottom: spacing.xs,
   },
   title: {
     ...typography.h1,
@@ -630,9 +654,6 @@ const styles = StyleSheet.create({
   section: {
     gap: spacing.md,
   },
-  sectionTitle: {
-    ...typography.h3,
-  },
   fieldBlock: {
     gap: spacing.xs,
   },
@@ -640,26 +661,50 @@ const styles = StyleSheet.create({
     ...typography.captionStrong,
   },
   helper: {
-    ...typography.caption,
+    ...typography.micro,
+    letterSpacing: 0,
   },
   errorText: {
     ...typography.caption,
+  },
+  currencySign: {
+    fontFamily: fonts.headingBold,
+    fontSize: 18,
+  },
+  currencyCode: {
+    ...typography.captionStrong,
   },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    borderRadius: radii.md,
+    borderRadius: radii.sm,
     borderWidth: 1,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  switchTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flex: 1,
+  },
+  urgentDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    flexShrink: 0,
   },
   switchTextCol: {
     flex: 1,
     gap: 2,
   },
+  switchLabel: {
+    ...typography.bodySemiBold,
+  },
   locationSelector: {
-    minHeight: 46,
+    minHeight: 48,
     borderWidth: 1,
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
@@ -684,7 +729,7 @@ const styles = StyleSheet.create({
     width: 120,
   },
   stepper: {
-    minHeight: 46,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -693,7 +738,7 @@ const styles = StyleSheet.create({
   stepperBtn: {
     width: 38,
     height: 38,
-    borderRadius: radii.md,
+    borderRadius: radii.sm,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -708,5 +753,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs,
+  },
+  submitBtn: {
+    minHeight: 52,
+    marginTop: spacing.xs,
   },
 });

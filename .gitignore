@@ -9,11 +9,13 @@ build/
 web-build/
 coverage/
 *.tsbuildinfo
+apps/api/uploads/
 
 # Environment & secrets
 .env
 .env.*
 !.env.example
+.netlify/
 
 # Logs
 *.log
@@ -40,3 +42,6 @@ apps/mobile/android/
 
 # Local UI design blueprints (not needed in repository)
 docs/stitch_*
+docs/Stich_Figma/
+docs/*Stich*
+docs/*Stitch*

@@ -96,6 +96,7 @@ export class PostgresAuthRepository implements AuthRepository {
           email: createdUser.email,
           profileId: createdProfile.id,
           displayName: createdProfile.displayName,
+          avatarUrl: createdProfile.avatarUrl,
           whatsappPhone: createdProfile.whatsappPhone,
           isProfileComplete: false,
           isVerified: createdProfile.isVerified,
@@ -144,6 +145,7 @@ export class PostgresAuthRepository implements AuthRepository {
         email: row.user.email,
         profileId: row.profile.id,
         displayName: row.profile.displayName,
+        avatarUrl: row.profile.avatarUrl,
         whatsappPhone: row.profile.whatsappPhone,
         isProfileComplete: computeIsProfileComplete({
           municipalityId: row.profile.municipalityId,
@@ -376,6 +378,7 @@ export class PostgresAuthRepository implements AuthRepository {
       email: row.user.email,
       profileId: row.profile.id,
       displayName: row.profile.displayName,
+      avatarUrl: row.profile.avatarUrl,
       whatsappPhone: row.profile.whatsappPhone,
       isProfileComplete: computeIsProfileComplete({
         municipalityId: row.profile.municipalityId,

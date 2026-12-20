@@ -187,6 +187,7 @@ export const gigOrganizerSummarySchema = z.object({
   userId: uuidSchema,
   profileId: uuidSchema,
   displayName: z.string(),
+  avatarUrl: z.string().nullable(),
   isVerified: z.boolean(),
 });
 export type GigOrganizerSummaryDto = z.infer<typeof gigOrganizerSummarySchema>;

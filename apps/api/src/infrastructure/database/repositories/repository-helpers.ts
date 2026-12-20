@@ -38,6 +38,17 @@ export function isPgUniqueViolation(err: unknown): boolean {
   return false;
 }
 
+export const ACCENTED_CHARS = 'áéíóúàèìòùäëïöüñÁÉÍÓÚÀÈÌÒÙÄËÏÖÜÑ';
+export const UNACCENTED_CHARS = 'aeiouaeiouaeiounAEIOUAEIOUAEIOUN';
+
+export function normalizeSearchTerm(term: string): string {
+  return term
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
 export function normalizeSqlTime(timeValue: string): string {
   return timeValue.slice(0, 5);
 }
@@ -180,6 +191,7 @@ export async function hydratePublicProfilesMap(
       id: row.profile.id,
       userId: row.profile.userId,
       displayName: row.profile.displayName,
+      avatarUrl: row.profile.avatarUrl,
       location:
         row.municipality && row.state
           ? {

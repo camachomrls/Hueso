@@ -3,16 +3,28 @@ import {
   type BlockedDateDto,
   type BlockedDatesQuery,
   type CreateBlockedDateRequest,
+  type ListMusiciansQuery,
+  type MusicianDirectoryCardDto,
   type MyProfileDto,
+  type PatchMyProfileRequest,
+  type PublicMusicianProfileDto,
   type PublicProfileDto,
   type UpdateMyProfileRequest,
   type WeeklyAvailabilitySlotDto,
 } from '@hueso/shared';
 import { AppError } from '../../domain/errors/app-error.js';
+import type { PaginatedResult } from '../../domain/ports/gigs.repository.port.js';
+import type {
+  AllowedAvatarMimeType,
+  MediaStoragePort,
+} from '../../domain/ports/media-storage.port.js';
 import type { ProfilesRepository } from '../../domain/ports/profiles.repository.port.js';
 
 export class ProfilesService {
-  constructor(private readonly profilesRepo: ProfilesRepository) {}
+  constructor(
+    private readonly profilesRepo: ProfilesRepository,
+    private readonly mediaStorage: MediaStoragePort,
+  ) {}
 
   public async getMyProfile(userId: string): Promise<MyProfileDto> {
     const profile = await this.profilesRepo.findMyProfileByUserId(userId);
@@ -30,8 +42,41 @@ export class ProfilesService {
     return this.profilesRepo.updateMyProfileByUserId(userId, input);
   }
 
+  public patchMyProfile(userId: string, input: PatchMyProfileRequest): Promise<MyProfileDto> {
+    return this.profilesRepo.patchMyProfileByUserId(userId, input);
+  }
+
+  public async uploadAvatar(params: {
+    userId: string;
+    buffer: Buffer;
+    mimeType: AllowedAvatarMimeType;
+    publicBaseUrl?: string;
+  }): Promise<{ avatarUrl: string }> {
+    const { url } = await this.mediaStorage.uploadAvatar(params);
+    const savedUrl = await this.profilesRepo.updateAvatarUrlByUserId(params.userId, url);
+    return { avatarUrl: savedUrl };
+  }
+
   public async getPublicProfile(profileId: string): Promise<PublicProfileDto> {
     const profile = await this.profilesRepo.findPublicProfileById(profileId);
+    if (!profile) {
+      throw new AppError({
+        code: ERROR_CODES.NOT_FOUND,
+        statusCode: 404,
+        message: 'El perfil del músico no existe.',
+      });
+    }
+    return profile;
+  }
+
+  public listMusicians(
+    query: ListMusiciansQuery,
+  ): Promise<PaginatedResult<MusicianDirectoryCardDto>> {
+    return this.profilesRepo.listMusicians(query);
+  }
+
+  public async getPublicMusicianByUserId(userId: string): Promise<PublicMusicianProfileDto> {
+    const profile = await this.profilesRepo.findPublicMusicianByUserId(userId);
     if (!profile) {
       throw new AppError({
         code: ERROR_CODES.NOT_FOUND,

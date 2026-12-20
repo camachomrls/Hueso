@@ -189,6 +189,7 @@ export function mapGigSummary(
       userId: row.organizerProfile.userId,
       profileId: row.organizerProfile.id,
       displayName: row.organizerProfile.displayName,
+      avatarUrl: row.organizerProfile.avatarUrl,
       isVerified: row.organizerProfile.isVerified,
     },
     ...(includeHasApplied ? { hasApplied: extras.appliedGigIds.has(row.gig.id) } : {}),

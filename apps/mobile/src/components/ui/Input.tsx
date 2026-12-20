@@ -1,4 +1,5 @@
-import React from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import React, { useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -14,6 +15,11 @@ interface InputProps extends TextInputProps {
   label?: string;
   error?: string;
   helperText?: string;
+  leftIcon?: keyof typeof Ionicons.glyphMap;
+  leftIconColor?: string;
+  leftElement?: React.ReactNode;
+  rightElement?: React.ReactNode;
+  surface?: 'card' | 'inner';
   containerStyle?: ViewStyle;
 }
 
@@ -21,31 +27,67 @@ export function Input({
   label,
   error,
   helperText,
+  leftIcon,
+  leftIconColor,
+  leftElement,
+  rightElement,
+  surface = 'card',
   containerStyle,
   multiline,
   style,
+  onFocus,
+  onBlur,
   ...rest
 }: InputProps) {
   const { colors } = useTheme();
+  const [focused, setFocused] = useState(false);
+
+  const bgColor = surface === 'inner' ? colors.innerCard : colors.card;
+  const borderColor = error ? colors.dangerBorder : focused ? colors.accent : colors.border;
 
   return (
     <View style={[styles.wrapper, containerStyle]}>
-      {label ? <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text> : null}
-      <TextInput
-        placeholderTextColor={colors.textMuted}
-        multiline={multiline}
+      {label ? <Text style={[styles.label, { color: colors.textSoft }]}>{label}</Text> : null}
+      <View
         style={[
-          styles.input,
+          styles.fieldShell,
           {
-            backgroundColor: colors.card,
-            borderColor: error ? colors.dangerBorder : colors.border,
-            color: colors.textPrimary,
+            backgroundColor: bgColor,
+            borderColor,
           },
-          multiline && styles.multiline,
-          style,
+          multiline && styles.multilineShell,
         ]}
-        {...rest}
-      />
+      >
+        {leftElement ? <View style={styles.adornment}>{leftElement}</View> : null}
+        {!leftElement && leftIcon ? (
+          <Ionicons
+            name={leftIcon}
+            size={18}
+            color={leftIconColor ?? colors.accent}
+            style={styles.leftIcon}
+          />
+        ) : null}
+        <TextInput
+          placeholderTextColor={colors.textMuted}
+          multiline={multiline}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          style={[
+            styles.input,
+            { color: colors.textPrimary },
+            multiline && styles.multiline,
+            style,
+          ]}
+          {...rest}
+        />
+        {rightElement ? <View style={styles.adornment}>{rightElement}</View> : null}
+      </View>
       {error ? (
         <Text style={[styles.error, { color: colors.dangerText }]}>{error}</Text>
       ) : helperText ? (
@@ -62,18 +104,38 @@ const styles = StyleSheet.create({
   label: {
     ...typography.captionStrong,
   },
-  input: {
-    minHeight: 46,
+  fieldShell: {
+    minHeight: 48,
     borderWidth: 1,
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  multilineShell: {
+    alignItems: 'flex-start',
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm,
+  },
+  leftIcon: {
+    flexShrink: 0,
+  },
+  adornment: {
+    flexShrink: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  input: {
+    flex: 1,
     paddingVertical: spacing.sm,
+    minWidth: 0,
     ...typography.body,
   },
   multiline: {
-    minHeight: 96,
+    minHeight: 84,
     textAlignVertical: 'top',
-    paddingTop: spacing.md,
+    paddingTop: 2,
   },
   error: {
     ...typography.caption,

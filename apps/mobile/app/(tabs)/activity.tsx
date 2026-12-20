@@ -1,43 +1,32 @@
-import {
-  APPLICATION_STATUS_LABELS,
-  GIG_STATUS_LABELS,
-  type MyApplicationDto,
-  type MyGigSummaryDto,
-} from '@hueso/shared';
+import { Ionicons } from '@expo/vector-icons';
+import { type MyApplicationDto, type MyGigSummaryDto } from '@hueso/shared';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { GigCard } from '../../src/components/GigCard';
-import { Badge, type BadgeTone } from '../../src/components/ui/Badge';
+import { Badge } from '../../src/components/ui/Badge';
 import { Button } from '../../src/components/ui/Button';
 import { Card } from '../../src/components/ui/Card';
 import { EmptyState } from '../../src/components/ui/EmptyState';
 import { ScreenContainer } from '../../src/components/ui/ScreenContainer';
+import { SegmentedControl } from '../../src/components/ui/SegmentedControl';
 import { GigCardSkeleton } from '../../src/components/ui/Skeleton';
-import { formatGigDate, formatMxn, openExternalUrl } from '../../src/lib/format';
+import {
+  formatGigDate,
+  formatMunicipalityShort,
+  formatMxn,
+  openExternalUrl,
+} from '../../src/lib/format';
 import {
   useMyApplicationsQuery,
   useMyGigsQuery,
   useWithdrawApplicationMutation,
 } from '../../src/lib/query-hooks';
+import { getApplicationStatusPresentation } from '../../src/lib/status-ui';
 import { useTheme } from '../../src/theme/theme-context';
 import { contentWidths, radii, spacing, tabularNums, typography } from '../../src/theme/tokens';
 
 type ActivityTab = 'applications' | 'gigs';
-
-function applicationTone(status: MyApplicationDto['status']): BadgeTone {
-  switch (status) {
-    case 'ACCEPTED':
-      return 'success';
-    case 'PENDING':
-      return 'accent';
-    case 'REJECTED':
-    case 'REVOKED':
-      return 'danger';
-    default:
-      return 'neutral';
-  }
-}
 
 export default function ActivityScreen() {
   const router = useRouter();
@@ -48,44 +37,79 @@ export default function ActivityScreen() {
   const myGigsQuery = useMyGigsQuery({ page: 1, pageSize: 30 });
   const withdrawMutation = useWithdrawApplicationMutation();
 
-  const renderMyApplication = ({ item }: { item: MyApplicationDto }) => (
-    <Card onPress={() => router.push(`/gig/${item.gigId}`)}>
-      <View style={styles.rowBetween}>
-        <Badge label={APPLICATION_STATUS_LABELS[item.status]} tone={applicationTone(item.status)} />
-        <Text style={[styles.pay, { color: colors.accent }]}>
-          {formatMxn(item.gig.estimatedPayMxn)}
-        </Text>
-      </View>
+  const renderMyApplication = ({ item }: { item: MyApplicationDto }) => {
+    const statusUi = getApplicationStatusPresentation(item.status);
+    const isClosed =
+      item.status === 'REJECTED' || item.status === 'WITHDRAWN' || item.status === 'REVOKED';
+    const handoffUrl = item.whatsappHandoffUrl ?? item.whatsappHandoff?.url ?? null;
 
-      <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{item.gig.title}</Text>
-      <Text style={[styles.meta, tabularNums, { color: colors.textSecondary }]}>
-        {formatGigDate(item.gig.eventDate)} · {item.gig.startTime} – {item.gig.endTime} ·{' '}
-        {item.gig.municipality.name}
-      </Text>
-      <Text style={[styles.meta, { color: colors.textSecondary }]}>
-        Organiza: {item.gig.organizerDisplayName} · Estado del hueso:{' '}
-        {GIG_STATUS_LABELS[item.gig.status]}
-      </Text>
+    return (
+      <Card onPress={() => router.push(`/gig/${item.gigId}`)} style={styles.appCard}>
+        <View style={styles.rowBetween}>
+          <Badge label={statusUi.label} tone={statusUi.tone} showDot={statusUi.showDot} />
+          <Text style={[styles.pay, { color: isClosed ? colors.textSecondary : colors.accent }]}>
+            {formatMxn(item.gig.estimatedPayMxn)}
+          </Text>
+        </View>
 
-      {item.whatsappHandoff ? (
-        <Button
-          title={`Abrir WhatsApp (${item.whatsappHandoff.targetName})`}
-          variant="whatsapp"
-          icon="logo-whatsapp"
-          onPress={() => void openExternalUrl(item.whatsappHandoff!.url)}
-        />
-      ) : null}
+        <View style={styles.bodyStack}>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]} numberOfLines={2}>
+            {item.gig.title}
+          </Text>
 
-      {item.status === 'PENDING' ? (
-        <Button
-          title="Retirar postulación"
-          variant="secondary"
-          loading={withdrawMutation.isPending}
-          onPress={() => void withdrawMutation.mutateAsync(item.id)}
-        />
-      ) : null}
-    </Card>
-  );
+          {item.matchedInstrument ? (
+            <View style={styles.tagsRow}>
+              <Badge label={item.matchedInstrument.name} tone="instrument" />
+            </View>
+          ) : null}
+
+          <View
+            style={[
+              styles.metaBox,
+              { backgroundColor: colors.innerCard, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.metaRow}>
+              <Ionicons name="time-outline" size={14} color={colors.accent} />
+              <Text
+                style={[
+                  styles.metaText,
+                  tabularNums,
+                  { color: isClosed ? colors.textSecondary : colors.textPrimary },
+                ]}
+              >
+                {formatGigDate(item.gig.eventDate)} · {item.gig.startTime} – {item.gig.endTime}
+              </Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Ionicons name="location-outline" size={14} color={colors.accent} />
+              <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
+                {formatMunicipalityShort(item.gig.municipality.name, item.gig.state.code)}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {item.status === 'ACCEPTED' && handoffUrl ? (
+          <Button
+            title="Abrir WhatsApp del organizador"
+            variant="whatsapp"
+            icon="logo-whatsapp"
+            onPress={() => void openExternalUrl(handoffUrl)}
+          />
+        ) : null}
+
+        {item.status === 'PENDING' ? (
+          <Button
+            title="Retirar postulación"
+            variant="secondary"
+            loading={withdrawMutation.isPending}
+            onPress={() => void withdrawMutation.mutateAsync(item.id)}
+          />
+        ) : null}
+      </Card>
+    );
+  };
 
   const renderMyGig = ({ item }: { item: MyGigSummaryDto }) => (
     <GigCard
@@ -113,46 +137,18 @@ export default function ActivityScreen() {
         <View>
           <Text style={[styles.title, { color: colors.textPrimary }]}>Mi actividad</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            Seguimiento de tus postulaciones y huesos publicados
+            Tus postulaciones y huesos publicados
           </Text>
         </View>
 
-        <View
-          style={[styles.segmented, { backgroundColor: colors.card, borderColor: colors.border }]}
-        >
-          <Pressable
-            onPress={() => setActiveTab('applications')}
-            style={[
-              styles.segmentBtn,
-              activeTab === 'applications' && { backgroundColor: colors.accentMuted },
-            ]}
-          >
-            <Text
-              style={[
-                styles.segmentText,
-                { color: activeTab === 'applications' ? colors.accent : colors.textSecondary },
-              ]}
-            >
-              Mis postulaciones
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setActiveTab('gigs')}
-            style={[
-              styles.segmentBtn,
-              activeTab === 'gigs' && { backgroundColor: colors.accentMuted },
-            ]}
-          >
-            <Text
-              style={[
-                styles.segmentText,
-                { color: activeTab === 'gigs' ? colors.accent : colors.textSecondary },
-              ]}
-            >
-              Mis huesos
-            </Text>
-          </Pressable>
-        </View>
+        <SegmentedControl
+          options={[
+            { key: 'applications', label: 'Mis postulaciones', activeTone: 'emerald' },
+            { key: 'gigs', label: 'Mis huesos', activeTone: 'accent' },
+          ]}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
       </View>
 
       {isLoading ? (
@@ -175,7 +171,7 @@ export default function ActivityScreen() {
           }
           ListEmptyComponent={
             <EmptyState
-              icon="hand-left-outline"
+              icon="clipboard-outline"
               title="Aún no tienes postulaciones"
               description="Explora el feed de Huesos y postúlate con un toque."
               actionLabel="Explorar huesos"
@@ -225,26 +221,13 @@ const styles = StyleSheet.create({
     ...typography.caption,
     marginTop: 2,
   },
-  segmented: {
-    flexDirection: 'row',
-    borderRadius: radii.md,
-    borderWidth: 1,
-    padding: 4,
-    gap: 4,
-  },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.sm,
-    alignItems: 'center',
-  },
-  segmentText: {
-    ...typography.captionStrong,
-  },
   listContent: {
     padding: spacing.lg,
     gap: spacing.md,
     paddingBottom: spacing.xxl,
+  },
+  appCard: {
+    gap: spacing.md,
   },
   rowBetween: {
     flexDirection: 'row',
@@ -255,11 +238,32 @@ const styles = StyleSheet.create({
   pay: {
     ...typography.price,
   },
+  bodyStack: {
+    gap: spacing.sm,
+  },
   cardTitle: {
     ...typography.h3,
   },
-  meta: {
+  tagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  metaBox: {
+    borderWidth: 1,
+    borderRadius: radii.sm,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.sm,
+    gap: 5,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  metaText: {
     ...typography.caption,
+    flex: 1,
   },
   organizerFooter: {
     borderTopWidth: 1,

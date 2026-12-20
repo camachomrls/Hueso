@@ -1,11 +1,14 @@
 import {
+  ERROR_CODES,
   blockedDateSchema,
   blockedDatesQuerySchema,
   createBlockedDateRequestSchema,
   myProfileSchema,
+  patchMyProfileRequestSchema,
   publicProfileSchema,
   updateMyProfileRequestSchema,
   updateWeeklyAvailabilityRequestSchema,
+  uploadAvatarResponseSchema,
   uuidSchema,
   weeklyAvailabilitySlotSchema,
 } from '@hueso/shared';
@@ -13,10 +16,21 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { ProfilesService } from '../../application/profiles/profiles.service.js';
+import { AppError } from '../../domain/errors/app-error.js';
+import {
+  ALLOWED_AVATAR_MIME_TYPES,
+  MAX_AVATAR_BYTES,
+  type AllowedAvatarMimeType,
+} from '../../domain/ports/media-storage.port.js';
 import { getRequiredAuthUser, requireAuth } from '../plugins/auth-guard.js';
 
 export interface ProfilesRoutesOptions {
   profilesService: ProfilesService;
+  defaultPort?: number;
+}
+
+function isAllowedAvatarMimeType(mimeType: string): mimeType is AllowedAvatarMimeType {
+  return (ALLOWED_AVATAR_MIME_TYPES as readonly string[]).includes(mimeType);
 }
 
 export async function registerProfilesRoutes(
@@ -64,6 +78,114 @@ export async function registerProfilesRoutes(
       const authUser = getRequiredAuthUser(request);
       const profile = await profilesService.updateMyProfile(authUser.userId, request.body);
       return reply.status(200).send(profile);
+    },
+  );
+
+  typedApp.patch(
+    '/api/v1/profiles/me',
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ['Profiles'],
+        summary: 'Partially update authenticated musician profile',
+        security: [{ bearerAuth: [] }],
+        body: patchMyProfileRequestSchema,
+        response: {
+          200: myProfileSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const authUser = getRequiredAuthUser(request);
+      const profile = await profilesService.patchMyProfile(authUser.userId, request.body);
+      return reply.status(200).send(profile);
+    },
+  );
+
+  typedApp.post(
+    '/api/v1/profiles/me/avatar',
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ['Profiles'],
+        summary: 'Upload or replace authenticated musician avatar (JPEG/PNG/WebP, max 3MB)',
+        security: [{ bearerAuth: [] }],
+        consumes: ['multipart/form-data'],
+        response: {
+          200: uploadAvatarResponseSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const authUser = getRequiredAuthUser(request);
+
+      if (!request.isMultipart()) {
+        throw new AppError({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          statusCode: 400,
+          message: 'Envía la imagen usando multipart/form-data.',
+        });
+      }
+
+      const file = await request.file();
+      if (!file) {
+        throw new AppError({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          statusCode: 400,
+          message: 'No se recibió ningún archivo de imagen.',
+        });
+      }
+
+      if (!isAllowedAvatarMimeType(file.mimetype)) {
+        file.file.resume();
+        throw new AppError({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          statusCode: 400,
+          message: 'Formato no permitido. Usa una imagen JPG, PNG o WebP.',
+        });
+      }
+
+      let buffer: Buffer;
+      try {
+        buffer = await file.toBuffer();
+      } catch (err) {
+        const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : undefined;
+        if (code === 'FST_REQ_FILE_TOO_LARGE') {
+          throw new AppError({
+            code: ERROR_CODES.VALIDATION_ERROR,
+            statusCode: 400,
+            message: 'La imagen supera el tamaño máximo permitido de 3MB.',
+          });
+        }
+        throw err;
+      }
+
+      if (file.file.truncated || buffer.length > MAX_AVATAR_BYTES) {
+        throw new AppError({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          statusCode: 400,
+          message: 'La imagen supera el tamaño máximo permitido de 3MB.',
+        });
+      }
+
+      if (buffer.length === 0) {
+        throw new AppError({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          statusCode: 400,
+          message: 'El archivo de imagen está vacío.',
+        });
+      }
+
+      const host = request.headers.host ?? `localhost:${options.defaultPort ?? 3000}`;
+      const publicBaseUrl = `${request.protocol}://${host}`;
+      const result = await profilesService.uploadAvatar({
+        userId: authUser.userId,
+        buffer,
+        mimeType: file.mimetype,
+        publicBaseUrl,
+      });
+
+      return reply.status(200).send(result);
     },
   );
 
