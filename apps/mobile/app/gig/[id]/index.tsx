@@ -6,7 +6,7 @@ import {
   PROFICIENCY_LEVEL_LABELS,
 } from '@hueso/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -74,6 +74,7 @@ export default function GigDetailScreen() {
   const updateStatusMutation = useUpdateGigStatusMutation(gigId);
 
   const [applyModalOpen, setApplyModalOpen] = useState(false);
+  const modalOpenedAtRef = useRef(0);
   const [selectedInstrumentId, setSelectedInstrumentId] = useState<number | undefined>(undefined);
   const [pitchNote, setPitchNote] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
@@ -129,6 +130,9 @@ export default function GigDetailScreen() {
   };
 
   const handleApply = async () => {
+    if (Date.now() - modalOpenedAtRef.current < 350) {
+      return;
+    }
     setActionError(null);
     setShowWhatsappGate(false);
     try {
@@ -704,6 +708,7 @@ export default function GigDetailScreen() {
               title="Postularme a este hueso"
               onPress={() => {
                 setActionError(null);
+                modalOpenedAtRef.current = Date.now();
                 setApplyModalOpen(true);
               }}
               style={styles.applyCtaBtn}
@@ -713,12 +718,24 @@ export default function GigDetailScreen() {
 
         <Modal
           visible={applyModalOpen}
-          animationType="slide"
+          animationType="fade"
           transparent
-          onRequestClose={() => setApplyModalOpen(false)}
+          onRequestClose={() => {
+            if (Date.now() - modalOpenedAtRef.current >= 350) {
+              setApplyModalOpen(false);
+            }
+          }}
         >
-          <View style={styles.modalBackdrop}>
-            <View
+          <Pressable
+            style={styles.modalBackdrop}
+            onPress={() => {
+              if (Date.now() - modalOpenedAtRef.current >= 350) {
+                setApplyModalOpen(false);
+              }
+            }}
+          >
+            <Pressable
+              onPress={(e) => e.stopPropagation()}
               style={[
                 styles.modalSheet,
                 { backgroundColor: colors.card, borderColor: colors.border },
@@ -728,7 +745,7 @@ export default function GigDetailScreen() {
                 <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
                   Postularme al hueso
                 </Text>
-                <Pressable onPress={() => setApplyModalOpen(false)}>
+                <Pressable onPress={() => setApplyModalOpen(false)} hitSlop={8}>
                   <Ionicons name="close" size={24} color={colors.textPrimary} />
                 </Pressable>
               </View>
@@ -764,13 +781,22 @@ export default function GigDetailScreen() {
                 <Text style={[styles.errorText, { color: colors.dangerText }]}>{actionError}</Text>
               ) : null}
 
-              <Button
-                title="Enviar postulación"
-                loading={applyMutation.isPending}
-                onPress={() => void handleApply()}
-              />
-            </View>
-          </View>
+              <View style={styles.actionRow}>
+                <Button
+                  title="Cancelar"
+                  variant="secondary"
+                  onPress={() => setApplyModalOpen(false)}
+                  style={styles.flex}
+                />
+                <Button
+                  title="Confirmar postulación"
+                  loading={applyMutation.isPending}
+                  onPress={() => void handleApply()}
+                  style={styles.flex}
+                />
+              </View>
+            </Pressable>
+          </Pressable>
         </Modal>
       </ScreenContainer>
     </ResponsiveShell>
@@ -1015,5 +1041,9 @@ const styles = StyleSheet.create({
   },
   modalField: {
     gap: spacing.xs,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
   },
 });

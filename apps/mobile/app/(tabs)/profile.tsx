@@ -24,6 +24,10 @@ import {
   Text,
   View,
 } from 'react-native';
+import {
+  AvailabilityCalendar,
+  getCurrentYearMonth,
+} from '../../src/components/AvailabilityCalendar';
 import { LocationPickerModal } from '../../src/components/LocationPickerModal';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Badge } from '../../src/components/ui/Badge';
@@ -43,6 +47,7 @@ import {
   useCatalogBootstrapQuery,
   useCreateBlockedDateMutation,
   useDeleteBlockedDateMutation,
+  useMusicianCalendarQuery,
   useMyProfileQuery,
   useUpdateMyProfileMutation,
   useUpdateWeeklyAvailabilityMutation,
@@ -125,6 +130,10 @@ export default function ProfileScreen() {
   const [blockStart, setBlockStart] = useState('16:00');
   const [blockEnd, setBlockEnd] = useState('22:00');
   const [blockReason, setBlockReason] = useState('');
+
+  const [calendarMonth, setCalendarMonth] = useState(getCurrentYearMonth());
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
+  const myCalendarQuery = useMusicianCalendarQuery(user?.userId, calendarMonth);
 
   const [statusBanner, setStatusBanner] = useState<{
     type: 'success' | 'error';
@@ -433,6 +442,31 @@ export default function ProfileScreen() {
             : 'No pudimos guardar tu disponibilidad semanal.',
       });
     }
+  };
+
+  const handleQuickBlockDay = async (isoDate: string) => {
+    setStatusBanner(null);
+    const [yRaw, mRaw, dRaw] = isoDate.split('-').map((n) => Number.parseInt(n, 10));
+    const startsAt = new Date(yRaw ?? 1970, (mRaw ?? 1) - 1, dRaw ?? 1, 0, 0, 0, 0).toISOString();
+    const endsAt = new Date(yRaw ?? 1970, (mRaw ?? 1) - 1, dRaw ?? 1, 23, 59, 0, 0).toISOString();
+    await createBlockedMutation.mutateAsync({
+      startsAt,
+      endsAt,
+      reason: 'Día bloqueado',
+    });
+    setStatusBanner({
+      type: 'success',
+      text: `Fecha ${isoDate} bloqueada en tu calendario.`,
+    });
+  };
+
+  const handleQuickUnblockSlot = async (slotId: string) => {
+    setStatusBanner(null);
+    await deleteBlockedMutation.mutateAsync(slotId);
+    setStatusBanner({
+      type: 'success',
+      text: 'Bloqueo eliminado de tu calendario.',
+    });
   };
 
   const handleAddBlockedDate = async () => {
@@ -859,6 +893,24 @@ export default function ProfileScreen() {
             icon="save-outline"
             style={styles.saveBtn}
           />
+
+          {/* Mi disponibilidad (Calendario interactivo mensual) */}
+          <Card style={styles.card}>
+            <SectionHeading title="Mi disponibilidad" accentColor="emerald" />
+            <AvailabilityCalendar
+              mode="owner"
+              month={calendarMonth}
+              onChangeMonth={setCalendarMonth}
+              days={myCalendarQuery.data?.days ?? []}
+              isLoading={myCalendarQuery.isLoading}
+              selectedDate={selectedCalendarDate}
+              onSelectDate={setSelectedCalendarDate}
+              ownerBlockedDates={blockedDatesQuery.data?.data ?? []}
+              onOwnerBlockDay={handleQuickBlockDay}
+              onOwnerUnblockSlot={handleQuickUnblockSlot}
+              isMutating={createBlockedMutation.isPending || deleteBlockedMutation.isPending}
+            />
+          </Card>
 
           {/* Disponibilidad semanal habitual (real backend data) */}
           <Card style={styles.card}>

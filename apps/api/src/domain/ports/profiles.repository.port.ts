@@ -3,6 +3,7 @@ import type {
   BlockedDatesQuery,
   CreateBlockedDateRequest,
   ListMusiciansQuery,
+  MusicianCalendarResponseDto,
   MusicianDirectoryCardDto,
   MyProfileDto,
   PatchMyProfileRequest,
@@ -17,6 +18,7 @@ export interface ProfilesRepository {
   findMyProfileByUserId(userId: string): Promise<MyProfileDto | null>;
   findPublicProfileById(profileId: string): Promise<PublicProfileDto | null>;
   findPublicMusicianByUserId(userId: string): Promise<PublicMusicianProfileDto | null>;
+  getMusicianCalendar(userId: string, month?: string): Promise<MusicianCalendarResponseDto | null>;
   listMusicians(query: ListMusiciansQuery): Promise<PaginatedResult<MusicianDirectoryCardDto>>;
   updateMyProfileByUserId(userId: string, input: UpdateMyProfileRequest): Promise<MyProfileDto>;
   patchMyProfileByUserId(userId: string, input: PatchMyProfileRequest): Promise<MyProfileDto>;

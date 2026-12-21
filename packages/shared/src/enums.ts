@@ -14,6 +14,23 @@ export const APPLICATION_STATUSES = [
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 export const applicationStatusSchema = z.enum(APPLICATION_STATUSES);
 
+export const DIRECT_REQUEST_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'] as const;
+export type DirectRequestStatus = (typeof DIRECT_REQUEST_STATUSES)[number];
+export const directRequestStatusSchema = z.enum(DIRECT_REQUEST_STATUSES);
+
+export const CALENDAR_DAY_STATUSES = ['AVAILABLE', 'PARTIAL', 'BUSY'] as const;
+export type CalendarDayStatus = (typeof CALENDAR_DAY_STATUSES)[number];
+export const calendarDayStatusSchema = z.enum(CALENDAR_DAY_STATUSES);
+
+export const CALENDAR_BUSY_REASONS = [
+  'BLOCKED',
+  'CONFIRMED_GIG',
+  'CONFIRMED_DIRECT',
+  'WEEKLY_OFF',
+] as const;
+export type CalendarBusyReason = (typeof CALENDAR_BUSY_REASONS)[number];
+export const calendarBusyReasonSchema = z.enum(CALENDAR_BUSY_REASONS);
+
 export const APPLICATION_DECISIONS = ['ACCEPT', 'REJECT'] as const;
 export type ApplicationDecision = (typeof APPLICATION_DECISIONS)[number];
 export const applicationDecisionSchema = z.enum(APPLICATION_DECISIONS);
@@ -89,6 +106,13 @@ export const APPLICATION_STATUS_LABELS: Record<ApplicationStatus, string> = {
   REJECTED: 'Rechazada',
   WITHDRAWN: 'Retirada',
   REVOKED: 'Baja / Cancelada',
+};
+
+export const DIRECT_REQUEST_STATUS_LABELS: Record<DirectRequestStatus, string> = {
+  PENDING: 'Pendiente',
+  ACCEPTED: 'Aceptada',
+  REJECTED: 'Rechazada',
+  CANCELLED: 'Cancelada',
 };
 
 export const DRESS_CODE_LABELS: Record<DressCode, string> = {

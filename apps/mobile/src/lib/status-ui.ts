@@ -1,5 +1,10 @@
 import type { Ionicons } from '@expo/vector-icons';
-import type { ApplicationStatus, GigStatus, PortfolioPlatform } from '@hueso/shared';
+import type {
+  ApplicationStatus,
+  DirectRequestStatus,
+  GigStatus,
+  PortfolioPlatform,
+} from '@hueso/shared';
 import type { BadgeTone } from '../components/ui/Badge';
 
 export interface StatusPresentation {
@@ -33,6 +38,21 @@ export function getApplicationStatusPresentation(status: ApplicationStatus): Sta
       return { label: 'RETIRADA', tone: 'neutral' };
     case 'REVOKED':
       return { label: 'BAJA / CANCELADA', tone: 'danger' };
+  }
+}
+
+export function getDirectRequestStatusPresentation(
+  status: DirectRequestStatus,
+): StatusPresentation {
+  switch (status) {
+    case 'ACCEPTED':
+      return { label: 'ACEPTADA', tone: 'success', showDot: true };
+    case 'PENDING':
+      return { label: 'PENDIENTE', tone: 'accent' };
+    case 'REJECTED':
+      return { label: 'RECHAZADA', tone: 'neutral' };
+    case 'CANCELLED':
+      return { label: 'CANCELADA', tone: 'danger' };
   }
 }
 

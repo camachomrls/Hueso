@@ -4,6 +4,7 @@ import {
   type BlockedDatesQuery,
   type CreateBlockedDateRequest,
   type ListMusiciansQuery,
+  type MusicianCalendarResponseDto,
   type MusicianDirectoryCardDto,
   type MyProfileDto,
   type PatchMyProfileRequest,
@@ -85,6 +86,21 @@ export class ProfilesService {
       });
     }
     return profile;
+  }
+
+  public async getMusicianCalendar(
+    userId: string,
+    month?: string,
+  ): Promise<MusicianCalendarResponseDto> {
+    const calendar = await this.profilesRepo.getMusicianCalendar(userId, month);
+    if (!calendar) {
+      throw new AppError({
+        code: ERROR_CODES.MUSICIAN_NOT_FOUND,
+        statusCode: 404,
+        message: 'El perfil del músico no existe.',
+      });
+    }
+    return calendar;
   }
 
   public replaceWeeklyAvailability(

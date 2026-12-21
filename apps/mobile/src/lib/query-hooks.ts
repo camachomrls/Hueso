@@ -2,12 +2,15 @@ import type {
   ApplicationDecisionRequest,
   CreateApplicationRequest,
   CreateBlockedDateRequest,
+  CreateDirectRequest,
   CreateGigRequest,
   ListApplicationsQuery,
+  ListDirectRequestsQuery,
   ListGigsQuery,
   ListMusiciansQuery,
   ListMyGigsQuery,
   LocationsQuery,
+  RespondDirectRequest,
   RevokeApplicationRequest,
   UpdateGigRequest,
   UpdateGigStatusRequest,
@@ -15,7 +18,14 @@ import type {
   UpdateWeeklyAvailabilityRequest,
 } from '@hueso/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { applicationsApi, catalogsApi, gigsApi, musiciansApi, profilesApi } from './api-client';
+import {
+  applicationsApi,
+  catalogsApi,
+  directRequestsApi,
+  gigsApi,
+  musiciansApi,
+  profilesApi,
+} from './api-client';
 import { useAuth } from './auth-context';
 
 export const queryKeys = {
@@ -32,6 +42,12 @@ export const queryKeys = {
   musiciansDirectory: (filters: Partial<ListMusiciansQuery>) =>
     ['musicians', 'directory', filters] as const,
   musicianProfile: (userId: string) => ['musicians', 'detail', userId] as const,
+  musicianCalendar: (userId: string, month?: string) =>
+    ['musicians', 'calendar', userId, month ?? 'current'] as const,
+  receivedDirectRequests: (filters: Partial<ListDirectRequestsQuery>) =>
+    ['directRequests', 'received', filters] as const,
+  sentDirectRequests: (filters: Partial<ListDirectRequestsQuery>) =>
+    ['directRequests', 'sent', filters] as const,
 };
 
 export function useCatalogBootstrapQuery() {
@@ -126,6 +142,32 @@ export function usePublicMusicianProfileQuery(userId: string) {
   });
 }
 
+export function useMusicianCalendarQuery(userId: string | undefined, month: string) {
+  return useQuery({
+    queryKey: queryKeys.musicianCalendar(userId ?? '', month),
+    queryFn: () => musiciansApi.getCalendar(userId ?? '', month),
+    enabled: Boolean(userId) && Boolean(month),
+  });
+}
+
+export function useReceivedDirectRequestsQuery(filters: Partial<ListDirectRequestsQuery> = {}) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.receivedDirectRequests(filters),
+    queryFn: () => directRequestsApi.listReceived(filters),
+    enabled: Boolean(user),
+  });
+}
+
+export function useSentDirectRequestsQuery(filters: Partial<ListDirectRequestsQuery> = {}) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.sentDirectRequests(filters),
+    queryFn: () => directRequestsApi.listSent(filters),
+    enabled: Boolean(user),
+  });
+}
+
 export function useCreateGigMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -201,6 +243,7 @@ export function useDecideApplicationMutation(gigId: string) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.gigApplications(gigId) });
       void queryClient.invalidateQueries({ queryKey: ['gigs'] });
       void queryClient.invalidateQueries({ queryKey: ['applications'] });
+      void queryClient.invalidateQueries({ queryKey: ['musicians', 'calendar'] });
     },
   });
 }
@@ -220,6 +263,53 @@ export function useRevokeApplicationMutation(gigId: string) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.gigApplications(gigId) });
       void queryClient.invalidateQueries({ queryKey: ['gigs'] });
       void queryClient.invalidateQueries({ queryKey: ['applications'] });
+      void queryClient.invalidateQueries({ queryKey: ['musicians', 'calendar'] });
+    },
+  });
+}
+
+export function useCreateDirectRequestMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateDirectRequest) => directRequestsApi.create(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['directRequests'] });
+      void queryClient.invalidateQueries({ queryKey: ['musicians', 'calendar'] });
+    },
+  });
+}
+
+export function useAcceptDirectRequestMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ requestId, body }: { requestId: string; body?: RespondDirectRequest }) =>
+      directRequestsApi.accept(requestId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['directRequests'] });
+      void queryClient.invalidateQueries({ queryKey: ['musicians', 'calendar'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.blockedDates });
+    },
+  });
+}
+
+export function useRejectDirectRequestMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ requestId, body }: { requestId: string; body?: RespondDirectRequest }) =>
+      directRequestsApi.reject(requestId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['directRequests'] });
+    },
+  });
+}
+
+export function useCancelDirectRequestMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (requestId: string) => directRequestsApi.cancel(requestId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['directRequests'] });
+      void queryClient.invalidateQueries({ queryKey: ['musicians', 'calendar'] });
     },
   });
 }
@@ -258,6 +348,7 @@ export function useUpdateWeeklyAvailabilityMutation() {
       profilesApi.updateWeeklyAvailability(body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.myProfile });
+      void queryClient.invalidateQueries({ queryKey: ['musicians', 'calendar'] });
     },
   });
 }
@@ -268,6 +359,7 @@ export function useCreateBlockedDateMutation() {
     mutationFn: (body: CreateBlockedDateRequest) => profilesApi.createBlockedDate(body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.blockedDates });
+      void queryClient.invalidateQueries({ queryKey: ['musicians', 'calendar'] });
     },
   });
 }
@@ -278,6 +370,7 @@ export function useDeleteBlockedDateMutation() {
     mutationFn: (slotId: string) => profilesApi.deleteBlockedDate(slotId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.blockedDates });
+      void queryClient.invalidateQueries({ queryKey: ['musicians', 'calendar'] });
     },
   });
 }

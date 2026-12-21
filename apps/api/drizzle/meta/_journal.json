@@ -29,6 +29,13 @@
       "when": 1797804980390,
       "tag": "0003_sticky_mystique",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797815171437,
+      "tag": "0004_fantastic_blob",
+      "breakpoints": true
     }
   ]
 }

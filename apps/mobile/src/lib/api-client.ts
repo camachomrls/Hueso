@@ -11,19 +11,23 @@ import {
   type CatalogBootstrapResponse,
   type CreateApplicationRequest,
   type CreateBlockedDateRequest,
+  type CreateDirectRequest,
   type CreateGigRequest,
+  type DirectRequestDto,
   type ErrorCode,
   type ForgotPasswordRequest,
   type ForgotPasswordResponse,
   type GigDetailDto,
   type GigSummaryDto,
   type ListApplicationsQuery,
+  type ListDirectRequestsQuery,
   type ListGigsQuery,
   type ListMusiciansQuery,
   type ListMyGigsQuery,
   type LocationsQuery,
   type LocationsResponse,
   type LoginRequest,
+  type MusicianCalendarResponseDto,
   type MusicianDirectoryCardDto,
   type MyApplicationDto,
   type MyGigSummaryDto,
@@ -36,6 +40,7 @@ import {
   type RegisterRequest,
   type ResetPasswordRequest,
   type ResetPasswordResponse,
+  type RespondDirectRequest,
   type RevokeApplicationRequest,
   type UpdateGigRequest,
   type UpdateGigStatusRequest,
@@ -346,6 +351,41 @@ export const musiciansApi = {
     ),
   getByUserId: (userId: string) =>
     apiRequest<PublicMusicianProfileDto>(`/api/v1/musicians/${userId}`, { auth: false }),
+  getCalendar: (userId: string, month?: string) =>
+    apiRequest<MusicianCalendarResponseDto>(
+      `/api/v1/musicians/${userId}/calendar${buildQueryString({ month })}`,
+      { auth: false },
+    ),
+};
+
+export const directRequestsApi = {
+  create: (body: CreateDirectRequest) =>
+    apiRequest<DirectRequestDto>('/api/v1/direct-requests', {
+      method: 'POST',
+      body,
+    }),
+  listReceived: (query: Partial<ListDirectRequestsQuery> = {}) =>
+    apiRequest<PaginatedResponse<DirectRequestDto>>(
+      `/api/v1/direct-requests/received${buildQueryString(query)}`,
+    ),
+  listSent: (query: Partial<ListDirectRequestsQuery> = {}) =>
+    apiRequest<PaginatedResponse<DirectRequestDto>>(
+      `/api/v1/direct-requests/sent${buildQueryString(query)}`,
+    ),
+  accept: (requestId: string, body: RespondDirectRequest = {}) =>
+    apiRequest<DirectRequestDto>(`/api/v1/direct-requests/${requestId}/accept`, {
+      method: 'POST',
+      body,
+    }),
+  reject: (requestId: string, body: RespondDirectRequest = {}) =>
+    apiRequest<DirectRequestDto>(`/api/v1/direct-requests/${requestId}/reject`, {
+      method: 'POST',
+      body,
+    }),
+  cancel: (requestId: string) =>
+    apiRequest<DirectRequestDto>(`/api/v1/direct-requests/${requestId}/cancel`, {
+      method: 'POST',
+    }),
 };
 
 export const gigsApi = {

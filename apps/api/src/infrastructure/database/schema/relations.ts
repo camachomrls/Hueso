@@ -1,6 +1,7 @@
 import { relations } from 'drizzle-orm';
 import { passwordResetTokens, refreshTokens, users } from './auth.js';
 import { genres, instruments, municipalities, states } from './catalogs.js';
+import { directRequests } from './direct-requests.js';
 import { gigApplications, gigGenres, gigInstruments, gigs } from './gigs.js';
 import {
   musicianProfiles,
@@ -21,6 +22,8 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   }),
   organizedGigs: many(gigs),
   applications: many(gigApplications),
+  sentDirectRequests: many(directRequests, { relationName: 'directRequestRequester' }),
+  receivedDirectRequests: many(directRequests, { relationName: 'directRequestMusician' }),
 }));
 
 export const refreshTokensRelations = relations(refreshTokens, ({ one }) => ({
@@ -40,6 +43,7 @@ export const passwordResetTokensRelations = relations(passwordResetTokens, ({ on
 export const statesRelations = relations(states, ({ many }) => ({
   municipalities: many(municipalities),
   localSponsors: many(localSponsors),
+  directRequests: many(directRequests),
 }));
 
 export const municipalitiesRelations = relations(municipalities, ({ one, many }) => ({
@@ -50,17 +54,20 @@ export const municipalitiesRelations = relations(municipalities, ({ one, many })
   profiles: many(musicianProfiles),
   gigs: many(gigs),
   localSponsors: many(localSponsors),
+  directRequests: many(directRequests),
 }));
 
 export const instrumentsRelations = relations(instruments, ({ many }) => ({
   profileInstruments: many(profileInstruments),
   gigInstruments: many(gigInstruments),
   matchedApplications: many(gigApplications),
+  directRequests: many(directRequests),
 }));
 
 export const genresRelations = relations(genres, ({ many }) => ({
   profileGenres: many(profileGenres),
   gigGenres: many(gigGenres),
+  directRequests: many(directRequests),
 }));
 
 export const musicianProfilesRelations = relations(musicianProfiles, ({ one, many }) => ({
@@ -189,5 +196,30 @@ export const localSponsorsRelations = relations(localSponsors, ({ one }) => ({
   municipality: one(municipalities, {
     fields: [localSponsors.municipalityId],
     references: [municipalities.id],
+  }),
+}));
+
+export const directRequestsRelations = relations(directRequests, ({ one }) => ({
+  requester: one(users, {
+    fields: [directRequests.requesterId],
+    references: [users.id],
+    relationName: 'directRequestRequester',
+  }),
+  musician: one(users, {
+    fields: [directRequests.musicianId],
+    references: [users.id],
+    relationName: 'directRequestMusician',
+  }),
+  municipality: one(municipalities, {
+    fields: [directRequests.municipalityId],
+    references: [municipalities.id],
+  }),
+  instrument: one(instruments, {
+    fields: [directRequests.instrumentId],
+    references: [instruments.id],
+  }),
+  genre: one(genres, {
+    fields: [directRequests.genreId],
+    references: [genres.id],
   }),
 }));

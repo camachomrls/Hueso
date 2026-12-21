@@ -139,3 +139,23 @@ export function formatGigLocalWindow(
     endsNextDay: endDate !== eventDate,
   };
 }
+
+export function getCurrentYearMonthInTimezone(
+  ianaTimezone: string,
+  now: Date = new Date(),
+): string {
+  const parts = getZonedParts(now, ianaTimezone);
+  return `${parts.year}-${pad2(parts.month)}`;
+}
+
+export function getDaysInMonth(yearMonth: string): number {
+  const parts = yearMonth.split('-').map((v) => Number.parseInt(v, 10));
+  const year = parts[0] ?? 1970;
+  const month = parts[1] ?? 1;
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+export function formatLocalTimeInTimezone(date: Date, ianaTimezone: string): string {
+  const parts = getZonedParts(date, ianaTimezone);
+  return `${pad2(parts.hour)}:${pad2(parts.minute)}`;
+}

@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   APPLICATION_STATUSES,
+  DIRECT_REQUEST_STATUSES,
+  createDirectRequestSchema,
   createGigRequestSchema,
   hasStrictTimeOverlap,
+  listDirectRequestsQuerySchema,
   listMusiciansQuerySchema,
+  musicianCalendarQuerySchema,
   normalizeMexicanWhatsappPhone,
   normalizeProficiencyLevel,
+  respondDirectRequestSchema,
   revokeApplicationRequestSchema,
   updateMyProfileRequestSchema,
   whatsappPhoneSchema,
@@ -179,5 +184,54 @@ describe('@hueso/shared contracts', () => {
     expect(parsedQuery.experienceLevel).toBe('PROFESSIONAL');
     expect(parsedQuery.page).toBe(2);
     expect(parsedQuery.pageSize).toBe(12);
+  });
+
+  it('validates Phase 7 calendar query and direct request contracts', () => {
+    expect(DIRECT_REQUEST_STATUSES).toEqual(['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED']);
+    expect(musicianCalendarQuerySchema.parse({ month: '2026-12' })).toEqual({ month: '2026-12' });
+    expect(musicianCalendarQuerySchema.safeParse({ month: '2026-13' }).success).toBe(false);
+    expect(musicianCalendarQuerySchema.safeParse({ month: '26-12' }).success).toBe(false);
+
+    const validDirect = createDirectRequestSchema.safeParse({
+      musicianId: '11111111-1111-4111-8111-111111111111',
+      title: 'Boda en San Cristóbal',
+      municipalityId: 78,
+      zoneDetail: 'Centro',
+      instrumentId: 1,
+      genreId: 2,
+      eventDate: '2026-12-26',
+      startTime: '21:00',
+      endTime: '01:00',
+      offeredPayMxn: 3200,
+      dressCode: 'FORMAL',
+      dressCodeNotes: 'Traje negro',
+      notes: 'Llegar 30 min antes',
+    });
+    expect(validDirect.success).toBe(true);
+
+    const invalidDirect = createDirectRequestSchema.safeParse({
+      musicianId: 'not-a-uuid',
+      title: 'No',
+      municipalityId: 0,
+      instrumentId: 1,
+      eventDate: '26-12-2026',
+      startTime: '25:00',
+      endTime: '01:00',
+      offeredPayMxn: 50,
+      dressCode: 'FORMAL',
+    });
+    expect(invalidDirect.success).toBe(false);
+
+    expect(
+      respondDirectRequestSchema.safeParse({ responseNote: 'Con gusto confirmo.' }).success,
+    ).toBe(true);
+    expect(respondDirectRequestSchema.safeParse({ responseNote: 'x'.repeat(501) }).success).toBe(
+      false,
+    );
+    expect(listDirectRequestsQuerySchema.parse({ status: 'ACCEPTED', page: '2' })).toEqual({
+      status: 'ACCEPTED',
+      page: 2,
+      pageSize: 20,
+    });
   });
 });

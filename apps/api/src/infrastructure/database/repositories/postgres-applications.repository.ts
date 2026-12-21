@@ -15,6 +15,7 @@ import { formatGigLocalWindow } from '../../../domain/services/timezone.js';
 import { buildWhatsappHandoff } from '../../../domain/services/whatsapp-handoff.js';
 import type { AppDatabase } from '../client.js';
 import {
+  directRequests,
   gigApplications,
   gigInstruments,
   gigs,
@@ -132,6 +133,27 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
             code: ERROR_CODES.SCHEDULE_CONFLICT,
             statusCode: 409,
             message: 'Ya tienes un evento o bloqueo en ese horario.',
+          });
+        }
+
+        const [directConflict] = await tx
+          .select({ id: directRequests.id })
+          .from(directRequests)
+          .where(
+            and(
+              eq(directRequests.musicianId, params.applicantUserId),
+              eq(directRequests.status, 'ACCEPTED'),
+              lt(directRequests.startsAt, gig.endsAt),
+              gt(directRequests.endsAt, gig.startsAt),
+            ),
+          )
+          .limit(1);
+
+        if (directConflict) {
+          throw new AppError({
+            code: ERROR_CODES.SCHEDULE_CONFLICT,
+            statusCode: 409,
+            message: 'Ya tienes una solicitud directa confirmada en ese horario.',
           });
         }
 
@@ -465,6 +487,7 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
         .select()
         .from(musicianProfiles)
         .where(eq(musicianProfiles.userId, app.applicantUserId))
+        .for('update')
         .limit(1);
 
       if (!applicantProfile) {
@@ -492,6 +515,27 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
           code: ERROR_CODES.SCHEDULE_CONFLICT,
           statusCode: 409,
           message: 'El músico ya tiene otro evento o bloqueo confirmado en ese horario.',
+        });
+      }
+
+      const [directConflict] = await tx
+        .select({ id: directRequests.id })
+        .from(directRequests)
+        .where(
+          and(
+            eq(directRequests.musicianId, app.applicantUserId),
+            eq(directRequests.status, 'ACCEPTED'),
+            lt(directRequests.startsAt, gig.endsAt),
+            gt(directRequests.endsAt, gig.startsAt),
+          ),
+        )
+        .limit(1);
+
+      if (directConflict) {
+        throw new AppError({
+          code: ERROR_CODES.SCHEDULE_CONFLICT,
+          statusCode: 409,
+          message: 'El músico ya tiene una solicitud directa confirmada en ese horario.',
         });
       }
 

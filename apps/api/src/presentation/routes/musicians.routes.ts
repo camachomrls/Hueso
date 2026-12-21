@@ -1,6 +1,8 @@
 import {
   createPaginatedResponseSchema,
   listMusiciansQuerySchema,
+  musicianCalendarQuerySchema,
+  musicianCalendarResponseSchema,
   musicianDirectoryCardSchema,
   publicMusicianProfileSchema,
   uuidSchema,
@@ -54,6 +56,28 @@ export async function registerMusiciansRoutes(
     async (request, reply) => {
       const profile = await profilesService.getPublicMusicianByUserId(request.params.userId);
       return reply.status(200).send(profile);
+    },
+  );
+
+  typedApp.get(
+    '/api/v1/musicians/:userId/calendar',
+    {
+      schema: {
+        tags: ['Musicians'],
+        summary: 'Get public privacy-safe monthly availability calendar for a musician',
+        params: z.object({ userId: uuidSchema }),
+        querystring: musicianCalendarQuerySchema,
+        response: {
+          200: musicianCalendarResponseSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const calendar = await profilesService.getMusicianCalendar(
+        request.params.userId,
+        request.query.month,
+      );
+      return reply.status(200).send(calendar);
     },
   );
 }

@@ -43,6 +43,13 @@ export const applicationStatusEnum = pgEnum('application_status_enum', [
   'REVOKED',
 ]);
 
+export const directRequestStatusEnum = pgEnum('direct_request_status_enum', [
+  'PENDING',
+  'ACCEPTED',
+  'REJECTED',
+  'CANCELLED',
+]);
+
 export const instrumentCategoryEnum = pgEnum('instrument_category_enum', [
   'PERCUSSION',
   'STRINGS',

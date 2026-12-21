@@ -19,6 +19,7 @@ import {
   ApplicationsService,
   AuthService,
   CatalogsService,
+  DirectRequestsService,
   GigsService,
   ProfilesService,
 } from '../application/index.js';
@@ -29,6 +30,7 @@ import type { AppDatabase } from '../infrastructure/database/client.js';
 import { PostgresApplicationsRepository } from '../infrastructure/database/repositories/postgres-applications.repository.js';
 import { PostgresAuthRepository } from '../infrastructure/database/repositories/postgres-auth.repository.js';
 import { PostgresCatalogsRepository } from '../infrastructure/database/repositories/postgres-catalogs.repository.js';
+import { PostgresDirectRequestsRepository } from '../infrastructure/database/repositories/postgres-direct-requests.repository.js';
 import { PostgresGigsRepository } from '../infrastructure/database/repositories/postgres-gigs.repository.js';
 import { PostgresProfilesRepository } from '../infrastructure/database/repositories/postgres-profiles.repository.js';
 import { ConsoleEmailSender } from '../infrastructure/email/console-email-sender.js';
@@ -42,6 +44,7 @@ import { registerAuthPlugin } from './plugins/auth-guard.js';
 import { registerApplicationsRoutes } from './routes/applications.routes.js';
 import { registerAuthRoutes } from './routes/auth.routes.js';
 import { registerCatalogsRoutes } from './routes/catalogs.routes.js';
+import { registerDirectRequestsRoutes } from './routes/direct-requests.routes.js';
 import { registerGigsRoutes } from './routes/gigs.routes.js';
 import { registerHealthRoutes } from './routes/health.routes.js';
 import { registerMusiciansRoutes } from './routes/musicians.routes.js';
@@ -216,6 +219,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     const applicationsService = new ApplicationsService(
       new PostgresApplicationsRepository(options.db),
     );
+    const directRequestsService = new DirectRequestsService(
+      new PostgresDirectRequestsRepository(options.db),
+    );
 
     await app.register(registerAuthRoutes, { authService });
     await app.register(registerCatalogsRoutes, { catalogsService });
@@ -223,6 +229,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     await app.register(registerMusiciansRoutes, { profilesService });
     await app.register(registerGigsRoutes, { gigsService });
     await app.register(registerApplicationsRoutes, { applicationsService });
+    await app.register(registerDirectRequestsRoutes, { directRequestsService });
   }
 
   return app;

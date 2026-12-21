@@ -4,8 +4,13 @@ import {
   normalizeProficiencyLevel,
   type BlockedDateDto,
   type BlockedDatesQuery,
+  type CalendarBusyReason,
+  type CalendarBusyWindowDto,
+  type CalendarDayStatus,
   type CreateBlockedDateRequest,
   type ListMusiciansQuery,
+  type MusicianCalendarDayDto,
+  type MusicianCalendarResponseDto,
   type MusicianDirectoryCardDto,
   type MyProfileDto,
   type PatchMyProfileRequest,
@@ -33,8 +38,16 @@ import {
 import { AppError } from '../../../domain/errors/app-error.js';
 import type { PaginatedResult } from '../../../domain/ports/gigs.repository.port.js';
 import type { ProfilesRepository } from '../../../domain/ports/profiles.repository.port.js';
+import {
+  addOneCalendarDay,
+  formatLocalTimeInTimezone,
+  getCurrentYearMonthInTimezone,
+  getDaysInMonth,
+  localDateTimeToUtc,
+} from '../../../domain/services/timezone.js';
 import type { AppDatabase } from '../client.js';
 import {
+  directRequests,
   genres,
   gigApplications,
   gigs,
@@ -117,6 +130,211 @@ export class PostgresProfilesRepository implements ProfilesRepository {
     return {
       ...profile,
       completedGigsCount: completedRows[0]?.total ?? 0,
+    };
+  }
+
+  public async getMusicianCalendar(
+    userId: string,
+    month?: string,
+  ): Promise<MusicianCalendarResponseDto | null> {
+    const [profileRow] = await this.db
+      .select({
+        profileId: musicianProfiles.id,
+        timezone: states.ianaTimezone,
+      })
+      .from(musicianProfiles)
+      .innerJoin(users, eq(musicianProfiles.userId, users.id))
+      .leftJoin(municipalities, eq(musicianProfiles.municipalityId, municipalities.id))
+      .leftJoin(states, eq(municipalities.stateId, states.id))
+      .where(and(eq(musicianProfiles.userId, userId), eq(users.isActive, true)))
+      .limit(1);
+
+    if (!profileRow) {
+      return null;
+    }
+
+    const timezone = profileRow.timezone ?? 'America/Mexico_City';
+    const resolvedMonth = month ?? getCurrentYearMonthInTimezone(timezone);
+    const daysCount = getDaysInMonth(resolvedMonth);
+    const firstDate = `${resolvedMonth}-01`;
+    const lastDate = `${resolvedMonth}-${String(daysCount).padStart(2, '0')}`;
+    const afterLastDate = addOneCalendarDay(lastDate);
+
+    const monthStartUtc = localDateTimeToUtc(firstDate, '00:00', timezone);
+    const monthEndUtc = localDateTimeToUtc(afterLastDate, '00:00', timezone);
+
+    const [blockedRows, acceptedGigRows, acceptedDirectRows, weeklyRows] = await Promise.all([
+      this.db
+        .select({
+          startsAt: profileBlockedDates.startsAt,
+          endsAt: profileBlockedDates.endsAt,
+          source: profileBlockedDates.source,
+        })
+        .from(profileBlockedDates)
+        .where(
+          and(
+            eq(profileBlockedDates.profileId, profileRow.profileId),
+            lt(profileBlockedDates.startsAt, monthEndUtc),
+            gt(profileBlockedDates.endsAt, monthStartUtc),
+          ),
+        ),
+      this.db
+        .select({
+          startsAt: gigs.startsAt,
+          endsAt: gigs.endsAt,
+        })
+        .from(gigApplications)
+        .innerJoin(gigs, eq(gigApplications.gigId, gigs.id))
+        .where(
+          and(
+            eq(gigApplications.applicantUserId, userId),
+            eq(gigApplications.status, 'ACCEPTED'),
+            ne(gigs.status, 'CANCELLED'),
+            lt(gigs.startsAt, monthEndUtc),
+            gt(gigs.endsAt, monthStartUtc),
+          ),
+        ),
+      this.db
+        .select({
+          startsAt: directRequests.startsAt,
+          endsAt: directRequests.endsAt,
+        })
+        .from(directRequests)
+        .where(
+          and(
+            eq(directRequests.musicianId, userId),
+            eq(directRequests.status, 'ACCEPTED'),
+            lt(directRequests.startsAt, monthEndUtc),
+            gt(directRequests.endsAt, monthStartUtc),
+          ),
+        ),
+      this.db
+        .select({
+          dayOfWeek: profileWeeklyAvailability.dayOfWeek,
+          isAvailable: profileWeeklyAvailability.isAvailable,
+        })
+        .from(profileWeeklyAvailability)
+        .where(eq(profileWeeklyAvailability.profileId, profileRow.profileId)),
+    ]);
+
+    const weeklyOffDays = new Set<number>();
+    for (const row of weeklyRows) {
+      if (!row.isAvailable) {
+        weeklyOffDays.add(row.dayOfWeek);
+      }
+    }
+
+    const intervals: Array<{ startMs: number; endMs: number; reason: CalendarBusyReason }> = [];
+    for (const row of blockedRows) {
+      intervals.push({
+        startMs: row.startsAt.getTime(),
+        endMs: row.endsAt.getTime(),
+        reason: row.source === 'GIG_ACCEPTED' ? 'CONFIRMED_GIG' : 'BLOCKED',
+      });
+    }
+    for (const row of acceptedGigRows) {
+      intervals.push({
+        startMs: row.startsAt.getTime(),
+        endMs: row.endsAt.getTime(),
+        reason: 'CONFIRMED_GIG',
+      });
+    }
+    for (const row of acceptedDirectRows) {
+      intervals.push({
+        startMs: row.startsAt.getTime(),
+        endMs: row.endsAt.getTime(),
+        reason: 'CONFIRMED_DIRECT',
+      });
+    }
+
+    const [yearNum, monthNum] = resolvedMonth.split('-').map((v) => Number.parseInt(v, 10));
+    const days: MusicianCalendarDayDto[] = [];
+
+    for (let dayNum = 1; dayNum <= daysCount; dayNum++) {
+      const dateStr = `${resolvedMonth}-${String(dayNum).padStart(2, '0')}`;
+      const nextDateStr = addOneCalendarDay(dateStr);
+      const dayStartUtc = localDateTimeToUtc(dateStr, '00:00', timezone);
+      const dayEndUtc = localDateTimeToUtc(nextDateStr, '00:00', timezone);
+      const dayStartMs = dayStartUtc.getTime();
+      const dayEndMs = dayEndUtc.getTime();
+
+      const jsDay = new Date(Date.UTC(yearNum ?? 1970, (monthNum ?? 1) - 1, dayNum)).getUTCDay();
+      const dayOfWeek = jsDay === 0 ? 7 : jsDay;
+      const reasonSet = new Set<CalendarBusyReason>();
+      const busyWindows: CalendarBusyWindowDto[] = [];
+      const seenWindowKeys = new Set<string>();
+      const minuteRanges: Array<[number, number]> = [];
+
+      if (weeklyOffDays.has(dayOfWeek)) {
+        reasonSet.add('WEEKLY_OFF');
+      }
+
+      for (const interval of intervals) {
+        if (interval.startMs < dayEndMs && interval.endMs > dayStartMs) {
+          const clampedStartMs = Math.max(interval.startMs, dayStartMs);
+          const clampedEndMs = Math.min(interval.endMs, dayEndMs);
+          if (clampedEndMs <= clampedStartMs) {
+            continue;
+          }
+
+          reasonSet.add(interval.reason);
+          const startTime =
+            clampedStartMs === dayStartMs
+              ? '00:00'
+              : formatLocalTimeInTimezone(new Date(clampedStartMs), timezone);
+          const endTime =
+            clampedEndMs === dayEndMs
+              ? '24:00'
+              : formatLocalTimeInTimezone(new Date(clampedEndMs), timezone);
+
+          const windowKey = `${startTime}-${endTime}-${interval.reason}`;
+          if (!seenWindowKeys.has(windowKey)) {
+            seenWindowKeys.add(windowKey);
+            busyWindows.push({ startTime, endTime, reason: interval.reason });
+          }
+          minuteRanges.push([clampedStartMs, clampedEndMs]);
+        }
+      }
+
+      busyWindows.sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+      // Merge overlapping intervals to compute total busy minutes accurately.
+      let totalBusyMinutes = 0;
+      if (minuteRanges.length > 0) {
+        minuteRanges.sort((a, b) => a[0] - b[0]);
+        let [curStart, curEnd] = minuteRanges[0]!;
+        for (let i = 1; i < minuteRanges.length; i++) {
+          const [nextStart, nextEnd] = minuteRanges[i]!;
+          if (nextStart <= curEnd) {
+            curEnd = Math.max(curEnd, nextEnd);
+          } else {
+            totalBusyMinutes += (curEnd - curStart) / 60_000;
+            curStart = nextStart;
+            curEnd = nextEnd;
+          }
+        }
+        totalBusyMinutes += (curEnd - curStart) / 60_000;
+      }
+
+      const reasons = [...reasonSet];
+      let status: CalendarDayStatus = 'AVAILABLE';
+      if (reasons.length > 0) {
+        status = reasonSet.has('WEEKLY_OFF') || totalBusyMinutes >= 720 ? 'BUSY' : 'PARTIAL';
+      }
+
+      days.push({
+        date: dateStr,
+        status,
+        reasons,
+        busyWindows,
+      });
+    }
+
+    return {
+      userId,
+      month: resolvedMonth,
+      timezone,
+      days,
     };
   }
 
@@ -727,6 +945,27 @@ export class PostgresProfilesRepository implements ProfilesRepository {
           code: ERROR_CODES.SCHEDULE_CONFLICT,
           statusCode: 409,
           message: 'Ya tienes un evento o bloqueo en ese horario.',
+        });
+      }
+
+      const overlappingDirect = await tx
+        .select({ id: directRequests.id })
+        .from(directRequests)
+        .where(
+          and(
+            eq(directRequests.musicianId, userId),
+            eq(directRequests.status, 'ACCEPTED'),
+            lt(directRequests.startsAt, endsAt),
+            gt(directRequests.endsAt, startsAt),
+          ),
+        )
+        .limit(1);
+
+      if (overlappingDirect.length > 0) {
+        throw new AppError({
+          code: ERROR_CODES.SCHEDULE_CONFLICT,
+          statusCode: 409,
+          message: 'Ya tienes una solicitud directa confirmada en ese horario.',
         });
       }
 

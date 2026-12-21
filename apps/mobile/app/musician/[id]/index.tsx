@@ -1,21 +1,31 @@
 import { Ionicons } from '@expo/vector-icons';
 import { PORTFOLIO_PLATFORM_LABELS, PROFICIENCY_LEVEL_LABELS } from '@hueso/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ResponsiveShell } from '../../src/components/layout/ResponsiveShell';
-import { Avatar } from '../../src/components/ui/Avatar';
-import { Badge } from '../../src/components/ui/Badge';
-import { Card } from '../../src/components/ui/Card';
-import { EmptyState } from '../../src/components/ui/EmptyState';
-import { ScreenContainer } from '../../src/components/ui/ScreenContainer';
-import { SectionHeading } from '../../src/components/ui/SectionHeading';
-import { GigCardSkeleton } from '../../src/components/ui/Skeleton';
-import { formatMunicipalityShort, openExternalUrl } from '../../src/lib/format';
-import { usePublicMusicianProfileQuery } from '../../src/lib/query-hooks';
-import { getPlatformIcon } from '../../src/lib/status-ui';
-import { useTheme } from '../../src/theme/theme-context';
-import { contentWidths, radii, spacing, tabularNums, typography } from '../../src/theme/tokens';
+import {
+  AvailabilityCalendar,
+  formatShortSpanishDate,
+  getCurrentYearMonth,
+} from '../../../src/components/AvailabilityCalendar';
+import { ResponsiveShell } from '../../../src/components/layout/ResponsiveShell';
+import { Avatar } from '../../../src/components/ui/Avatar';
+import { Badge } from '../../../src/components/ui/Badge';
+import { Button } from '../../../src/components/ui/Button';
+import { Card } from '../../../src/components/ui/Card';
+import { EmptyState } from '../../../src/components/ui/EmptyState';
+import { ScreenContainer } from '../../../src/components/ui/ScreenContainer';
+import { SectionHeading } from '../../../src/components/ui/SectionHeading';
+import { GigCardSkeleton } from '../../../src/components/ui/Skeleton';
+import { useAuth } from '../../../src/lib/auth-context';
+import { formatMunicipalityShort, openExternalUrl } from '../../../src/lib/format';
+import {
+  useMusicianCalendarQuery,
+  usePublicMusicianProfileQuery,
+} from '../../../src/lib/query-hooks';
+import { getPlatformIcon } from '../../../src/lib/status-ui';
+import { useTheme } from '../../../src/theme/theme-context';
+import { contentWidths, radii, spacing, tabularNums, typography } from '../../../src/theme/tokens';
 
 function extractHost(url: string): string {
   try {
@@ -29,10 +39,16 @@ export default function PublicMusicianProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const userId = typeof id === 'string' ? id : '';
   const router = useRouter();
+  const { user } = useAuth();
   const { colors } = useTheme();
 
+  const [calendarMonth, setCalendarMonth] = useState(getCurrentYearMonth());
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+
   const profileQuery = usePublicMusicianProfileQuery(userId);
+  const calendarQuery = useMusicianCalendarQuery(userId, calendarMonth);
   const profile = profileQuery.data;
+  const isOwnProfile = Boolean(user && userId && user.userId === userId);
 
   if (profileQuery.isLoading) {
     return (
@@ -73,6 +89,11 @@ export default function PublicMusicianProfileScreen() {
     profile.instruments.length > 0
       ? profile.instruments.map((item) => item.instrument.name).join(' · ')
       : 'Músico en Hueso';
+
+  const handleOpenRequest = () => {
+    const dateParam = selectedDate ? `?date=${selectedDate}` : '';
+    router.push(`/musician/${userId}/request${dateParam}`);
+  };
 
   return (
     <ResponsiveShell activeTab="index">
@@ -180,6 +201,20 @@ export default function PublicMusicianProfileScreen() {
             )}
           </Card>
 
+          {/* Disponibilidad (Calendario público privado-seguro) */}
+          <Card style={styles.sectionCard}>
+            <SectionHeading title="Disponibilidad" accentColor="emerald" />
+            <AvailabilityCalendar
+              mode="public"
+              month={calendarMonth}
+              onChangeMonth={setCalendarMonth}
+              days={calendarQuery.data?.days ?? []}
+              isLoading={calendarQuery.isLoading}
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+            />
+          </Card>
+
           {/* Géneros musicales */}
           <Card style={styles.sectionCard}>
             <SectionHeading title="Géneros musicales" />
@@ -248,10 +283,29 @@ export default function PublicMusicianProfileScreen() {
             <Ionicons name="lock-closed-outline" size={15} color={colors.accent} />
             <Text style={[styles.caption, { color: colors.textSecondary, flex: 1 }]}>
               Por privacidad, el WhatsApp y correo de cada músico solo se comparten al confirmar un
-              hueso.
+              hueso o solicitud directa.
             </Text>
           </View>
         </ScrollView>
+
+        {!isOwnProfile ? (
+          <View
+            style={[
+              styles.bottomCtaBar,
+              { backgroundColor: colors.innerCard, borderTopColor: colors.border },
+            ]}
+          >
+            <Button
+              title={
+                selectedDate
+                  ? `Solicitar para el ${formatShortSpanishDate(selectedDate)}`
+                  : 'Enviar solicitud directa'
+              }
+              icon="paper-plane-outline"
+              onPress={handleOpenRequest}
+            />
+          </View>
+        ) : null}
       </ScreenContainer>
     </ResponsiveShell>
   );
@@ -280,7 +334,7 @@ const styles = StyleSheet.create({
   scroll: {
     padding: spacing.lg,
     gap: spacing.md,
-    paddingBottom: spacing.xxl,
+    paddingBottom: spacing.xxl + 24,
   },
   headerCard: {
     gap: spacing.md,
@@ -387,5 +441,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radii.sm,
     padding: spacing.md,
+  },
+  bottomCtaBar: {
+    borderTopWidth: 1,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
   },
 });
