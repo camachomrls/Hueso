@@ -20,6 +20,7 @@ import {
   municipalities,
   musicianProfiles,
   profileBlockedDates,
+  reviews,
   states,
   users,
 } from '../schema/index.js';
@@ -623,9 +624,9 @@ export class PostgresDirectRequestsRepository implements DirectRequestsRepositor
       .where(inArray(directRequests.id, requestIds));
 
     const userIds = [...new Set(rows.flatMap((r) => [r.req.requesterId, r.req.musicianId]))];
-    const profileRows =
+    const [profileRows, reviewRows] = await Promise.all([
       userIds.length > 0
-        ? await db
+        ? db
             .select({
               profile: musicianProfiles,
               municipality: municipalities,
@@ -635,9 +636,27 @@ export class PostgresDirectRequestsRepository implements DirectRequestsRepositor
             .leftJoin(municipalities, eq(musicianProfiles.municipalityId, municipalities.id))
             .leftJoin(states, eq(municipalities.stateId, states.id))
             .where(inArray(musicianProfiles.userId, userIds))
-        : [];
+        : Promise.resolve([]),
+      db
+        .select({
+          directRequestId: reviews.directRequestId,
+          reviewerId: reviews.reviewerId,
+          revieweeId: reviews.revieweeId,
+        })
+        .from(reviews)
+        .where(
+          and(
+            eq(reviews.sourceType, 'DIRECT_REQUEST'),
+            inArray(reviews.directRequestId, requestIds),
+          ),
+        ),
+    ]);
 
     const profileByUserId = new Map(profileRows.map((p) => [p.profile.userId, p]));
+    const reviewedKeys = new Set(
+      reviewRows.map((r) => `${r.directRequestId}:${r.reviewerId}:${r.revieweeId}`),
+    );
+    const nowMs = Date.now();
 
     return rows.map((row) => {
       const requesterRow = profileByUserId.get(row.req.requesterId);
@@ -675,6 +694,12 @@ export class PostgresDirectRequestsRepository implements DirectRequestsRepositor
             }
           : null;
 
+      const viewerId = perspective === 'RECEIVED' ? row.req.musicianId : row.req.requesterId;
+      const counterpartyId = perspective === 'RECEIVED' ? row.req.requesterId : row.req.musicianId;
+      const hasReviewed = reviewedKeys.has(`${row.req.id}:${viewerId}:${counterpartyId}`);
+      const canReview =
+        row.req.status === 'ACCEPTED' && row.req.endsAt.getTime() <= nowMs && !hasReviewed;
+
       return {
         id: row.req.id,
         requesterId: row.req.requesterId,
@@ -701,7 +726,7 @@ export class PostgresDirectRequestsRepository implements DirectRequestsRepositor
         createdAt: row.req.createdAt.toISOString(),
         updatedAt: row.req.updatedAt.toISOString(),
         counterparty: {
-          userId: perspective === 'RECEIVED' ? row.req.requesterId : row.req.musicianId,
+          userId: counterpartyId,
           displayName: counterpartyRow?.profile.displayName ?? 'Músico',
           avatarUrl: counterpartyRow?.profile.avatarUrl ?? null,
           isVerified: counterpartyRow?.profile.isVerified ?? false,
@@ -709,6 +734,8 @@ export class PostgresDirectRequestsRepository implements DirectRequestsRepositor
         },
         whatsappHandoff: handoff,
         whatsappHandoffUrl: handoff ? handoff.url : null,
+        canReview,
+        hasReviewed,
       };
     });
   }

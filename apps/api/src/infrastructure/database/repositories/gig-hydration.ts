@@ -1,4 +1,4 @@
-import type { GenreDto, GigSummaryDto, InstrumentDto } from '@hueso/shared';
+import type { GenreDto, GigSummaryDto, InstrumentDto, ReputationStatsDto } from '@hueso/shared';
 import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
 import { formatGigLocalWindow } from '../../../domain/services/timezone.js';
 import {
@@ -13,6 +13,7 @@ import {
   type states,
 } from '../schema/index.js';
 import {
+  loadUserReputationMap,
   mapGenreRow,
   mapInstrumentRow,
   mapMunicipalityRow,
@@ -27,6 +28,7 @@ export interface HydratedGigExtras {
   pendingCountByGig: Map<string, number>;
   applicantsCountByGig: Map<string, number>;
   appliedGigIds: Set<string>;
+  reputationByUserId: Map<string, ReputationStatsDto>;
 }
 
 export async function expireElapsedOpenGigs(db: DbExecutor, now = new Date()): Promise<void> {
@@ -40,6 +42,7 @@ export async function loadGigHydrationExtras(
   db: DbExecutor,
   gigIds: string[],
   viewerUserId?: string,
+  organizerUserIds: string[] = [],
 ): Promise<HydratedGigExtras> {
   const instrumentsByGig = new Map<
     string,
@@ -50,6 +53,7 @@ export async function loadGigHydrationExtras(
   const pendingCountByGig = new Map<string, number>();
   const applicantsCountByGig = new Map<string, number>();
   const appliedGigIds = new Set<string>();
+  const reputationByUserId = new Map<string, ReputationStatsDto>();
 
   if (gigIds.length === 0) {
     return {
@@ -59,10 +63,11 @@ export async function loadGigHydrationExtras(
       pendingCountByGig,
       applicantsCountByGig,
       appliedGigIds,
+      reputationByUserId,
     };
   }
 
-  const [instRows, genreRows, appCountRows, viewerAppRows] = await Promise.all([
+  const [instRows, genreRows, appCountRows, viewerAppRows, fetchedReputation] = await Promise.all([
     db
       .select({
         gigId: gigInstruments.gigId,
@@ -102,6 +107,7 @@ export async function loadGigHydrationExtras(
             ),
           )
       : Promise.resolve([]),
+    loadUserReputationMap(db, organizerUserIds),
   ]);
 
   for (const row of instRows) {
@@ -141,6 +147,7 @@ export async function loadGigHydrationExtras(
     pendingCountByGig,
     applicantsCountByGig,
     appliedGigIds,
+    reputationByUserId: fetchedReputation,
   };
 }
 
@@ -191,6 +198,9 @@ export function mapGigSummary(
       displayName: row.organizerProfile.displayName,
       avatarUrl: row.organizerProfile.avatarUrl,
       isVerified: row.organizerProfile.isVerified,
+      averageRating:
+        extras.reputationByUserId.get(row.organizerProfile.userId)?.averageRating ?? null,
+      reviewsCount: extras.reputationByUserId.get(row.organizerProfile.userId)?.reviewsCount ?? 0,
     },
     ...(includeHasApplied ? { hasApplied: extras.appliedGigIds.has(row.gig.id) } : {}),
     createdAt: row.gig.createdAt.toISOString(),

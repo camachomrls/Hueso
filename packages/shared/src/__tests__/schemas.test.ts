@@ -4,6 +4,7 @@ import {
   DIRECT_REQUEST_STATUSES,
   createDirectRequestSchema,
   createGigRequestSchema,
+  createReviewRequestSchema,
   hasStrictTimeOverlap,
   listDirectRequestsQuerySchema,
   listMusiciansQuerySchema,
@@ -232,6 +233,82 @@ describe('@hueso/shared contracts', () => {
       status: 'ACCEPTED',
       page: 2,
       pageSize: 20,
+    });
+  });
+
+  it('validates Phase 8 review creation and musician rating filters', () => {
+    const validGigReview = createReviewRequestSchema.safeParse({
+      sourceType: 'GIG',
+      gigId: '11111111-1111-4111-8111-111111111111',
+      revieweeId: '22222222-2222-4222-8222-222222222222',
+      rating: 5,
+      tags: ['PUNTUAL', 'BUEN_NIVEL'],
+      comment: 'Excelente ejecución y puntualidad.',
+    });
+    expect(validGigReview.success).toBe(true);
+
+    const validDirectReview = createReviewRequestSchema.safeParse({
+      sourceType: 'DIRECT_REQUEST',
+      directRequestId: '33333333-3333-4333-8333-333333333333',
+      revieweeId: '22222222-2222-4222-8222-222222222222',
+      rating: 4,
+    });
+    expect(validDirectReview.success).toBe(true);
+
+    // XOR violation: GIG with both IDs
+    expect(
+      createReviewRequestSchema.safeParse({
+        sourceType: 'GIG',
+        gigId: '11111111-1111-4111-8111-111111111111',
+        directRequestId: '33333333-3333-4333-8333-333333333333',
+        revieweeId: '22222222-2222-4222-8222-222222222222',
+        rating: 5,
+      }).success,
+    ).toBe(false);
+
+    // >3 tags, duplicate tags, rating out of range, >500 chars
+    expect(
+      createReviewRequestSchema.safeParse({
+        sourceType: 'GIG',
+        gigId: '11111111-1111-4111-8111-111111111111',
+        revieweeId: '22222222-2222-4222-8222-222222222222',
+        rating: 5,
+        tags: ['PUNTUAL', 'BUEN_NIVEL', 'BUENA_ACTITUD', 'PAGO_CUMPLIDO'],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createReviewRequestSchema.safeParse({
+        sourceType: 'GIG',
+        gigId: '11111111-1111-4111-8111-111111111111',
+        revieweeId: '22222222-2222-4222-8222-222222222222',
+        rating: 5,
+        tags: ['PUNTUAL', 'PUNTUAL'],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createReviewRequestSchema.safeParse({
+        sourceType: 'GIG',
+        gigId: '11111111-1111-4111-8111-111111111111',
+        revieweeId: '22222222-2222-4222-8222-222222222222',
+        rating: 6,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createReviewRequestSchema.safeParse({
+        sourceType: 'GIG',
+        gigId: '11111111-1111-4111-8111-111111111111',
+        revieweeId: '22222222-2222-4222-8222-222222222222',
+        rating: 5,
+        comment: 'a'.repeat(501),
+      }).success,
+    ).toBe(false);
+
+    expect(listMusiciansQuerySchema.parse({ minRating: '4.5', sort: 'rating' })).toMatchObject({
+      minRating: 4.5,
+      sort: 'rating',
     });
   });
 });

@@ -4,6 +4,7 @@ import {
   PORTFOLIO_PLATFORM_LABELS,
   PROFICIENCY_LEVELS,
   PROFICIENCY_LEVEL_LABELS,
+  REVIEW_TAG_LABELS,
   createBlockedDateRequestSchema,
   updateMyProfileRequestSchema,
   updateWeeklyAvailabilityRequestSchema,
@@ -35,13 +36,14 @@ import { Button } from '../../src/components/ui/Button';
 import { Card } from '../../src/components/ui/Card';
 import { Chip } from '../../src/components/ui/Chip';
 import { Input } from '../../src/components/ui/Input';
+import { RatingBadge } from '../../src/components/ui/RatingBadge';
 import { ScreenContainer } from '../../src/components/ui/ScreenContainer';
 import { SectionHeading } from '../../src/components/ui/SectionHeading';
 import { SegmentedControl } from '../../src/components/ui/SegmentedControl';
 import { GigCardSkeleton } from '../../src/components/ui/Skeleton';
 import { ApiClientError } from '../../src/lib/api-client';
 import { useAuth } from '../../src/lib/auth-context';
-import { formatMunicipalityShort, getTomorrowIsoDate } from '../../src/lib/format';
+import { formatGigDate, formatMunicipalityShort, getTomorrowIsoDate } from '../../src/lib/format';
 import {
   useBlockedDatesQuery,
   useCatalogBootstrapQuery,
@@ -49,6 +51,7 @@ import {
   useDeleteBlockedDateMutation,
   useMusicianCalendarQuery,
   useMyProfileQuery,
+  useMyReviewsQuery,
   useUpdateMyProfileMutation,
   useUpdateWeeklyAvailabilityMutation,
   useUploadAvatarMutation,
@@ -98,6 +101,7 @@ export default function ProfileScreen() {
   const { data: catalogs } = useCatalogBootstrapQuery();
   const myProfileQuery = useMyProfileQuery();
   const blockedDatesQuery = useBlockedDatesQuery();
+  const myReviewsQuery = useMyReviewsQuery();
 
   const updateProfileMutation = useUpdateMyProfileMutation();
   const uploadAvatarMutation = useUploadAvatarMutation();
@@ -596,6 +600,10 @@ export default function ProfileScreen() {
                 tone={myProfileQuery.data?.isProfileComplete ? 'success' : 'accent'}
                 showDot={Boolean(myProfileQuery.data?.isProfileComplete)}
               />
+              <RatingBadge
+                averageRating={myProfileQuery.data?.averageRating}
+                reviewsCount={myProfileQuery.data?.reviewsCount}
+              />
             </View>
           </Card>
 
@@ -1042,6 +1050,66 @@ export default function ProfileScreen() {
             />
           </Card>
 
+          {/* Mis reseñas (reputación verificada recibida) */}
+          <Card style={styles.card}>
+            <SectionHeading
+              title="Mis reseñas"
+              right={
+                <RatingBadge
+                  averageRating={myReviewsQuery.data?.averageRating}
+                  reviewsCount={myReviewsQuery.data?.reviewsCount}
+                  compact
+                />
+              }
+            />
+            {(myReviewsQuery.data?.received.length ?? 0) === 0 ? (
+              <Text style={[styles.caption, { color: colors.textMuted }]}>
+                Aún no tienes reseñas recibidas. Al concluir un hueso o solicitud directa
+                confirmada, ambas partes podrán calificarse.
+              </Text>
+            ) : (
+              myReviewsQuery.data?.received.map((rev) => (
+                <View
+                  key={rev.id}
+                  style={[
+                    styles.instrumentConfigBox,
+                    { backgroundColor: colors.innerCard, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.instrumentName, { color: colors.textPrimary }]}>
+                      {rev.reviewer.displayName}
+                    </Text>
+                    <View style={styles.starsMiniRow}>
+                      {[1, 2, 3, 4, 5].map((s) => (
+                        <Ionicons
+                          key={s}
+                          name={s <= rev.rating ? 'star' : 'star-outline'}
+                          size={13}
+                          color={s <= rev.rating ? colors.accent : colors.borderStrong}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                  <View style={styles.wrapChips}>
+                    <Badge label={rev.contextLabel} tone="success" showDot />
+                    {rev.tags.map((tag) => (
+                      <Badge key={tag} label={REVIEW_TAG_LABELS[tag]} tone="neutral" />
+                    ))}
+                  </View>
+                  {rev.comment ? (
+                    <Text style={[styles.caption, { color: colors.textSoft }]}>
+                      “{rev.comment}”
+                    </Text>
+                  ) : null}
+                  <Text style={[styles.emailCaption, { color: colors.textMuted }]}>
+                    {formatGigDate(rev.createdAt.slice(0, 10))}
+                  </Text>
+                </View>
+              ))
+            )}
+          </Card>
+
           <Button
             title="Cerrar sesión"
             variant="danger"
@@ -1240,5 +1308,10 @@ const styles = StyleSheet.create({
   },
   saveBtn: {
     minHeight: 50,
+  },
+  starsMiniRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
 });

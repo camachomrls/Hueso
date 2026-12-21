@@ -8,6 +8,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { AddReviewModal, type ReviewTargetContext } from '../../src/components/AddReviewModal';
 import { GigCard } from '../../src/components/GigCard';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Badge } from '../../src/components/ui/Badge';
@@ -29,6 +30,7 @@ import {
   useCancelDirectRequestMutation,
   useMyApplicationsQuery,
   useMyGigsQuery,
+  usePendingReviewsQuery,
   useReceivedDirectRequestsQuery,
   useRejectDirectRequestMutation,
   useSentDirectRequestsQuery,
@@ -61,6 +63,7 @@ export default function ActivityScreen() {
       : null,
   );
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<ReviewTargetContext | null>(null);
 
   useEffect(() => {
     if (params.tab === 'direct' || params.tab === 'gigs' || params.tab === 'applications') {
@@ -79,6 +82,7 @@ export default function ActivityScreen() {
 
   const myAppsQuery = useMyApplicationsQuery({ page: 1, pageSize: 30 });
   const myGigsQuery = useMyGigsQuery({ page: 1, pageSize: 30 });
+  const pendingReviewsQuery = usePendingReviewsQuery();
   const receivedDirectQuery = useReceivedDirectRequestsQuery({ page: 1, pageSize: 30 });
   const sentDirectQuery = useSentDirectRequestsQuery({ page: 1, pageSize: 30 });
 
@@ -202,6 +206,28 @@ export default function ActivityScreen() {
             loading={withdrawMutation.isPending}
             onPress={() => void withdrawMutation.mutateAsync(item.id)}
           />
+        ) : null}
+
+        {item.canReview ? (
+          <Button
+            title="Calificar"
+            icon="star-outline"
+            onPress={() =>
+              setReviewTarget({
+                sourceType: 'GIG',
+                gigId: item.gigId,
+                reviewee: {
+                  userId: item.gig.organizerUserId,
+                  displayName: item.gig.organizerDisplayName,
+                  avatarUrl: null,
+                },
+                title: item.gig.title,
+                eventDate: item.gig.eventDate,
+              })
+            }
+          />
+        ) : item.hasReviewed ? (
+          <Badge label="Calificado ✓" tone="success" />
         ) : null}
       </Card>
     );
@@ -358,6 +384,28 @@ export default function ActivityScreen() {
             />
           )
         ) : null}
+
+        {item.canReview ? (
+          <Button
+            title="Calificar"
+            icon="star-outline"
+            onPress={() =>
+              setReviewTarget({
+                sourceType: 'DIRECT_REQUEST',
+                directRequestId: item.id,
+                reviewee: {
+                  userId: item.counterparty.userId,
+                  displayName: item.counterparty.displayName,
+                  avatarUrl: item.counterparty.avatarUrl,
+                },
+                title: item.title,
+                eventDate: item.eventDate,
+              })
+            }
+          />
+        ) : item.hasReviewed ? (
+          <Badge label="Calificado ✓" tone="success" />
+        ) : null}
       </Card>
     );
   };
@@ -475,6 +523,64 @@ export default function ActivityScreen() {
             </Pressable>
           </View>
         ) : null}
+
+        {(pendingReviewsQuery.data?.data.length ?? 0) > 0 ? (
+          <Card style={styles.pendingReviewsCard}>
+            <View style={styles.rowBetween}>
+              <View style={styles.pendingTitleRow}>
+                <Ionicons name="star" size={16} color={colors.accent} />
+                <Text style={[styles.counterpartyName, { color: colors.textPrimary }]}>
+                  Tienes {pendingReviewsQuery.data!.data.length}{' '}
+                  {pendingReviewsQuery.data!.data.length === 1
+                    ? 'tocada por calificar'
+                    : 'tocadas por calificar'}
+                </Text>
+              </View>
+            </View>
+            {pendingReviewsQuery.data!.data.slice(0, 3).map((pending, idx) => (
+              <View
+                key={`${pending.sourceType}-${pending.gigId ?? pending.directRequestId}-${pending.reviewee.userId}-${idx}`}
+                style={[
+                  styles.pendingRow,
+                  { backgroundColor: colors.innerCard, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.counterpartyMeta}>
+                  <Text
+                    style={[styles.counterpartyName, { color: colors.textPrimary }]}
+                    numberOfLines={1}
+                  >
+                    {pending.reviewee.displayName}
+                  </Text>
+                  <Text
+                    style={[styles.counterpartySub, { color: colors.textMuted }]}
+                    numberOfLines={1}
+                  >
+                    {pending.title} · {formatGigDate(pending.eventDate)}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() =>
+                    setReviewTarget({
+                      sourceType: pending.sourceType,
+                      gigId: pending.gigId,
+                      directRequestId: pending.directRequestId,
+                      reviewee: pending.reviewee,
+                      title: pending.title,
+                      eventDate: pending.eventDate,
+                    })
+                  }
+                  style={[styles.pendingCtaPill, { backgroundColor: colors.accent }]}
+                >
+                  <Ionicons name="star-outline" size={13} color={colors.accentText} />
+                  <Text style={[styles.pendingCtaText, { color: colors.accentText }]}>
+                    Calificar
+                  </Text>
+                </Pressable>
+              </View>
+            ))}
+          </Card>
+        ) : null}
       </View>
 
       {isLoading ? (
@@ -568,6 +674,18 @@ export default function ActivityScreen() {
           }
         />
       )}
+
+      <AddReviewModal
+        visible={Boolean(reviewTarget)}
+        target={reviewTarget}
+        onClose={() => setReviewTarget(null)}
+        onSubmitted={() =>
+          setBanner({
+            type: 'success',
+            text: '¡Gracias! Tu reseña verificada ya está publicada.',
+          })
+        }
+      />
     </ScreenContainer>
   );
 }
@@ -686,5 +804,35 @@ const styles = StyleSheet.create({
   },
   manageHint: {
     ...typography.captionStrong,
+  },
+  pendingReviewsCard: {
+    gap: spacing.xs + 2,
+  },
+  pendingTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  pendingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radii.sm,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs + 2,
+  },
+  pendingCtaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+  },
+  pendingCtaText: {
+    ...typography.micro,
+    letterSpacing: 0,
   },
 });

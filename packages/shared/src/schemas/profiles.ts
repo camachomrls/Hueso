@@ -262,6 +262,8 @@ export const publicProfileSchema = z.object({
   instruments: z.array(profileInstrumentDtoSchema),
   genres: z.array(genreSchema),
   portfolioLinks: z.array(profilePortfolioLinkDtoSchema),
+  averageRating: z.number().nullable(),
+  reviewsCount: z.number().int().min(0),
 });
 export type PublicProfileDto = z.infer<typeof publicProfileSchema>;
 

@@ -8,6 +8,7 @@ import { radii, spacing, typography } from '../theme/tokens';
 import { Avatar } from './ui/Avatar';
 import { Badge } from './ui/Badge';
 import { Card } from './ui/Card';
+import { RatingBadge } from './ui/RatingBadge';
 
 interface MusicianCardProps {
   musician: MusicianDirectoryCardDto;
@@ -33,6 +34,11 @@ export function MusicianCard({ musician, onPress, style }: MusicianCardProps) {
             {musician.isVerified ? (
               <Ionicons name="checkmark-circle" size={16} color={colors.accent} />
             ) : null}
+            <RatingBadge
+              averageRating={musician.averageRating}
+              reviewsCount={musician.reviewsCount}
+              compact
+            />
           </View>
           {primaryInst ? (
             <View style={styles.instrumentRow}>

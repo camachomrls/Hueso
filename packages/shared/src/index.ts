@@ -8,3 +8,4 @@ export * from './schemas/gigs.js';
 export * from './schemas/applications.js';
 export * from './schemas/musicians.js';
 export * from './schemas/direct-requests.js';
+export * from './schemas/reviews.js';

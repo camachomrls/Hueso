@@ -6,6 +6,7 @@ import {
   type ListGigsQuery,
   type ListMusiciansQuery,
   type MusicianDirectoryCardDto,
+  type MusicianSortOption,
   type ProficiencyLevel,
 } from '@hueso/shared';
 import { useRouter } from 'expo-router';
@@ -86,6 +87,7 @@ export default function ExploreScreen() {
   const [musicianInstrumentId, setMusicianInstrumentId] = useState<number | undefined>(undefined);
   const [musicianGenreId, setMusicianGenreId] = useState<number | undefined>(undefined);
   const [musicianLevel, setMusicianLevel] = useState<ProficiencyLevel | undefined>(undefined);
+  const [musicianSort, setMusicianSort] = useState<MusicianSortOption>('recent');
   const [openTray, setOpenTray] = useState<FilterTray>(null);
 
   const hasInitializedLocation = useRef(false);
@@ -141,6 +143,7 @@ export default function ExploreScreen() {
       proficiencyLevel: musicianLevel,
       stateId: selectedStateId,
       municipalityId: selectedMunicipalityId,
+      sort: musicianSort,
       page: 1,
       pageSize: 30,
     }),
@@ -149,6 +152,7 @@ export default function ExploreScreen() {
       musicianInstrumentId,
       musicianGenreId,
       musicianLevel,
+      musicianSort,
       selectedStateId,
       selectedMunicipalityId,
     ],
@@ -195,6 +199,7 @@ export default function ExploreScreen() {
     setMusicianInstrumentId(undefined);
     setMusicianGenreId(undefined);
     setMusicianLevel(undefined);
+    setMusicianSort('recent');
     setSelectedStateId(undefined);
     setSelectedMunicipalityId(undefined);
     setSelectedLocationText('Todo México');
@@ -467,6 +472,13 @@ export default function ExploreScreen() {
                     label={musicianLevel ? PROFICIENCY_LEVEL_LABELS[musicianLevel] : 'Nivel ▾'}
                     selected={musicianLevel !== undefined || openTray === 'level'}
                     onPress={() => toggleTray('level')}
+                  />
+                  <Chip
+                    label="Mejor calificados"
+                    selected={musicianSort === 'rating'}
+                    onPress={() =>
+                      setMusicianSort((prev) => (prev === 'rating' ? 'recent' : 'rating'))
+                    }
                   />
                   {musicianInstrumentId ||
                   musicianGenreId ||

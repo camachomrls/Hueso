@@ -50,6 +50,8 @@ export const directRequestStatusEnum = pgEnum('direct_request_status_enum', [
   'CANCELLED',
 ]);
 
+export const reviewSourceTypeEnum = pgEnum('review_source_type_enum', ['GIG', 'DIRECT_REQUEST']);
+
 export const instrumentCategoryEnum = pgEnum('instrument_category_enum', [
   'PERCUSSION',
   'STRINGS',

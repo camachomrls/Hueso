@@ -24,6 +24,7 @@ import {
   musicianProfiles,
   profileBlockedDates,
   profileInstruments,
+  reviews,
   states,
 } from '../schema/index.js';
 import { expireElapsedOpenGigs } from './gig-hydration.js';
@@ -304,10 +305,25 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
         .where(eq(gigInstruments.gigId, gigRow.gig.id)),
     ]);
 
-    const profileMap = await hydratePublicProfilesMap(
-      this.db,
-      appRows.map((r) => r.applicantProfile.id),
-    );
+    const [profileMap, reviewRows] = await Promise.all([
+      hydratePublicProfilesMap(
+        this.db,
+        appRows.map((r) => r.applicantProfile.id),
+      ),
+      this.db
+        .select({ revieweeId: reviews.revieweeId })
+        .from(reviews)
+        .where(
+          and(
+            eq(reviews.sourceType, 'GIG'),
+            eq(reviews.gigId, gigRow.gig.id),
+            eq(reviews.reviewerId, params.organizerUserId),
+          ),
+        ),
+    ]);
+    const reviewedApplicantIds = new Set(reviewRows.map((r) => r.revieweeId));
+    const isGigCompleted =
+      gigRow.gig.status !== 'CANCELLED' && gigRow.gig.endsAt.getTime() <= Date.now();
     const requiredInstrumentIds = new Set(gigInstRows.map((i) => i.instrumentId));
     const localWindow = formatGigLocalWindow(
       gigRow.gig.startsAt,
@@ -344,6 +360,9 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
             })
           : null;
 
+      const hasReviewed = reviewedApplicantIds.has(row.app.applicantUserId);
+      const canReview = row.app.status === 'ACCEPTED' && isGigCompleted && !hasReviewed;
+
       return {
         id: row.app.id,
         gigId: row.app.gigId,
@@ -355,6 +374,8 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
         createdAt: row.app.createdAt.toISOString(),
         applicantProfile: publicProfile,
         whatsappHandoff: handoff,
+        canReview,
+        hasReviewed,
       };
     });
   }
@@ -776,17 +797,39 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
       .where(inArray(gigApplications.id, applicationIds));
 
     const applicantUserIds = [...new Set(rows.map((r) => r.app.applicantUserId))];
-    const applicantProfiles =
+    const gigIds = [...new Set(rows.map((r) => r.gig.id))];
+    const [applicantProfiles, reviewRows] = await Promise.all([
       applicantUserIds.length > 0
-        ? await db
+        ? db
             .select({
               userId: musicianProfiles.userId,
               displayName: musicianProfiles.displayName,
             })
             .from(musicianProfiles)
             .where(inArray(musicianProfiles.userId, applicantUserIds))
-        : [];
+        : Promise.resolve([]),
+      gigIds.length > 0 && applicantUserIds.length > 0
+        ? db
+            .select({
+              gigId: reviews.gigId,
+              reviewerId: reviews.reviewerId,
+              revieweeId: reviews.revieweeId,
+            })
+            .from(reviews)
+            .where(
+              and(
+                eq(reviews.sourceType, 'GIG'),
+                inArray(reviews.gigId, gigIds),
+                inArray(reviews.reviewerId, applicantUserIds),
+              ),
+            )
+        : Promise.resolve([]),
+    ]);
     const applicantNameByUserId = new Map(applicantProfiles.map((p) => [p.userId, p.displayName]));
+    const reviewedKeys = new Set(
+      reviewRows.map((r) => `${r.gigId}:${r.reviewerId}:${r.revieweeId}`),
+    );
+    const nowMs = Date.now();
 
     return rows.map((row) => {
       const localWindow = formatGigLocalWindow(
@@ -812,6 +855,15 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
             })
           : null;
 
+      const hasReviewed = reviewedKeys.has(
+        `${row.gig.id}:${row.app.applicantUserId}:${row.gig.organizerUserId}`,
+      );
+      const canReview =
+        row.app.status === 'ACCEPTED' &&
+        row.gig.status !== 'CANCELLED' &&
+        row.gig.endsAt.getTime() <= nowMs &&
+        !hasReviewed;
+
       return {
         id: row.app.id,
         gigId: row.app.gigId,
@@ -834,10 +886,13 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
           dressCode: row.gig.dressCode,
           isUrgent: row.gig.isUrgent,
           status: row.gig.status,
+          organizerUserId: row.gig.organizerUserId,
           organizerDisplayName: row.organizerProfile.displayName,
         },
         whatsappHandoff: handoff,
         whatsappHandoffUrl: handoff ? handoff.url : null,
+        canReview,
+        hasReviewed,
       };
     });
   }

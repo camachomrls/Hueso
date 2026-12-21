@@ -3,6 +3,7 @@ import { passwordResetTokens, refreshTokens, users } from './auth.js';
 import { genres, instruments, municipalities, states } from './catalogs.js';
 import { directRequests } from './direct-requests.js';
 import { gigApplications, gigGenres, gigInstruments, gigs } from './gigs.js';
+import { reviews } from './reviews.js';
 import {
   musicianProfiles,
   profileBlockedDates,
@@ -24,6 +25,8 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   applications: many(gigApplications),
   sentDirectRequests: many(directRequests, { relationName: 'directRequestRequester' }),
   receivedDirectRequests: many(directRequests, { relationName: 'directRequestMusician' }),
+  authoredReviews: many(reviews, { relationName: 'reviewAuthor' }),
+  receivedReviews: many(reviews, { relationName: 'reviewRecipient' }),
 }));
 
 export const refreshTokensRelations = relations(refreshTokens, ({ one }) => ({
@@ -84,6 +87,7 @@ export const musicianProfilesRelations = relations(musicianProfiles, ({ one, man
   portfolioLinks: many(profilePortfolioLinks),
   weeklyAvailability: many(profileWeeklyAvailability),
   blockedDates: many(profileBlockedDates),
+  reviews: many(reviews),
 }));
 
 export const profileInstrumentsRelations = relations(profileInstruments, ({ one }) => ({
@@ -149,6 +153,7 @@ export const gigsRelations = relations(gigs, ({ one, many }) => ({
   genres: many(gigGenres),
   applications: many(gigApplications),
   blockedDates: many(profileBlockedDates),
+  reviews: many(reviews),
 }));
 
 export const gigInstrumentsRelations = relations(gigInstruments, ({ one }) => ({
@@ -199,7 +204,7 @@ export const localSponsorsRelations = relations(localSponsors, ({ one }) => ({
   }),
 }));
 
-export const directRequestsRelations = relations(directRequests, ({ one }) => ({
+export const directRequestsRelations = relations(directRequests, ({ one, many }) => ({
   requester: one(users, {
     fields: [directRequests.requesterId],
     references: [users.id],
@@ -221,5 +226,27 @@ export const directRequestsRelations = relations(directRequests, ({ one }) => ({
   genre: one(genres, {
     fields: [directRequests.genreId],
     references: [genres.id],
+  }),
+  reviews: many(reviews),
+}));
+
+export const reviewsRelations = relations(reviews, ({ one }) => ({
+  gig: one(gigs, {
+    fields: [reviews.gigId],
+    references: [gigs.id],
+  }),
+  directRequest: one(directRequests, {
+    fields: [reviews.directRequestId],
+    references: [directRequests.id],
+  }),
+  reviewer: one(users, {
+    fields: [reviews.reviewerId],
+    references: [users.id],
+    relationName: 'reviewAuthor',
+  }),
+  reviewee: one(users, {
+    fields: [reviews.revieweeId],
+    references: [users.id],
+    relationName: 'reviewRecipient',
   }),
 }));

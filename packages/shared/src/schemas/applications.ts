@@ -55,6 +55,7 @@ export const applicationGigSummarySchema = z.object({
   dressCode: dressCodeSchema,
   isUrgent: z.boolean(),
   status: gigStatusSchema,
+  organizerUserId: uuidSchema,
   organizerDisplayName: z.string(),
 });
 export type ApplicationGigSummaryDto = z.infer<typeof applicationGigSummarySchema>;
@@ -70,6 +71,8 @@ export const myApplicationSchema = z.object({
   gig: applicationGigSummarySchema,
   whatsappHandoff: whatsappHandoffSchema.nullable(),
   whatsappHandoffUrl: z.string().url().nullable(),
+  canReview: z.boolean(),
+  hasReviewed: z.boolean(),
 });
 export type MyApplicationDto = z.infer<typeof myApplicationSchema>;
 
@@ -84,5 +87,7 @@ export const organizerApplicationSchema = z.object({
   createdAt: z.string(),
   applicantProfile: publicProfileSchema,
   whatsappHandoff: whatsappHandoffSchema.nullable(),
+  canReview: z.boolean(),
+  hasReviewed: z.boolean(),
 });
 export type OrganizerApplicationDto = z.infer<typeof organizerApplicationSchema>;

@@ -13,6 +13,8 @@ import {
   type CreateBlockedDateRequest,
   type CreateDirectRequest,
   type CreateGigRequest,
+  type CreateReviewRequest,
+  type CreateReviewResponseDto,
   type DirectRequestDto,
   type ErrorCode,
   type ForgotPasswordRequest,
@@ -22,6 +24,7 @@ import {
   type ListApplicationsQuery,
   type ListDirectRequestsQuery,
   type ListGigsQuery,
+  type ListMusicianReviewsQuery,
   type ListMusiciansQuery,
   type ListMyGigsQuery,
   type LocationsQuery,
@@ -29,12 +32,15 @@ import {
   type LoginRequest,
   type MusicianCalendarResponseDto,
   type MusicianDirectoryCardDto,
+  type MusicianReviewsResponseDto,
   type MyApplicationDto,
   type MyGigSummaryDto,
   type MyProfileDto,
+  type MyReviewsResponseDto,
   type OrganizerApplicationDto,
   type PaginationMeta,
   type PatchMyProfileRequest,
+  type PendingReviewsResponseDto,
   type PublicMusicianProfileDto,
   type PublicProfileDto,
   type RegisterRequest,
@@ -356,6 +362,21 @@ export const musiciansApi = {
       `/api/v1/musicians/${userId}/calendar${buildQueryString({ month })}`,
       { auth: false },
     ),
+  getReviews: (userId: string, query: Partial<ListMusicianReviewsQuery> = {}) =>
+    apiRequest<MusicianReviewsResponseDto>(
+      `/api/v1/musicians/${userId}/reviews${buildQueryString(query)}`,
+      { auth: false },
+    ),
+};
+
+export const reviewsApi = {
+  create: (body: CreateReviewRequest) =>
+    apiRequest<CreateReviewResponseDto>('/api/v1/reviews', {
+      method: 'POST',
+      body,
+    }),
+  pending: () => apiRequest<PendingReviewsResponseDto>('/api/v1/reviews/pending'),
+  mine: () => apiRequest<MyReviewsResponseDto>('/api/v1/reviews/mine'),
 };
 
 export const directRequestsApi = {

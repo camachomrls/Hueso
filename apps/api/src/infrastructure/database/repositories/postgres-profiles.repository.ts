@@ -59,6 +59,7 @@ import {
   profileInstruments,
   profilePortfolioLinks,
   profileWeeklyAvailability,
+  reviews,
   states,
   users,
 } from '../schema/index.js';
@@ -459,6 +460,21 @@ export class PostgresProfilesRepository implements ProfilesRepository {
       }
     }
 
+    const reviewStatsSq = this.db
+      .select({
+        revieweeId: reviews.revieweeId,
+        avgRating: sql<number>`avg(${reviews.rating})::float8`.as('avg_rating'),
+        reviewsCount: sql<number>`count(*)::int`.as('reviews_count'),
+      })
+      .from(reviews)
+      .groupBy(reviews.revieweeId)
+      .as('review_stats');
+
+    if (query.minRating !== undefined) {
+      conditions.push(sql`coalesce(${reviewStatsSq.reviewsCount}, 0) > 0`);
+      conditions.push(sql`${reviewStatsSq.avgRating} >= ${query.minRating}`);
+    }
+
     const whereClause = and(...conditions);
 
     const [countRow] = await this.db
@@ -467,10 +483,25 @@ export class PostgresProfilesRepository implements ProfilesRepository {
       .innerJoin(users, eq(musicianProfiles.userId, users.id))
       .leftJoin(municipalities, eq(musicianProfiles.municipalityId, municipalities.id))
       .leftJoin(states, eq(municipalities.stateId, states.id))
+      .leftJoin(reviewStatsSq, eq(reviewStatsSq.revieweeId, musicianProfiles.userId))
       .where(whereClause);
 
     const total = countRow?.total ?? 0;
     const offset = (query.page - 1) * query.pageSize;
+
+    const orderByClause =
+      query.sort === 'rating'
+        ? [
+            sql`coalesce(${reviewStatsSq.avgRating}, 0) DESC`,
+            sql`coalesce(${reviewStatsSq.reviewsCount}, 0) DESC`,
+            desc(musicianProfiles.isVerified),
+            asc(musicianProfiles.displayName),
+          ]
+        : [
+            desc(musicianProfiles.isVerified),
+            desc(musicianProfiles.updatedAt),
+            asc(musicianProfiles.displayName),
+          ];
 
     const rows = await this.db
       .select({ profileId: musicianProfiles.id })
@@ -478,12 +509,9 @@ export class PostgresProfilesRepository implements ProfilesRepository {
       .innerJoin(users, eq(musicianProfiles.userId, users.id))
       .leftJoin(municipalities, eq(musicianProfiles.municipalityId, municipalities.id))
       .leftJoin(states, eq(municipalities.stateId, states.id))
+      .leftJoin(reviewStatsSq, eq(reviewStatsSq.revieweeId, musicianProfiles.userId))
       .where(whereClause)
-      .orderBy(
-        desc(musicianProfiles.isVerified),
-        desc(musicianProfiles.updatedAt),
-        asc(musicianProfiles.displayName),
-      )
+      .orderBy(...orderByClause)
       .limit(query.pageSize)
       .offset(offset);
 
@@ -512,6 +540,8 @@ export class PostgresProfilesRepository implements ProfilesRepository {
         instruments: profile.instruments,
         genres: profile.genres,
         linksCount: profile.portfolioLinks.length,
+        averageRating: profile.averageRating,
+        reviewsCount: profile.reviewsCount,
       });
     }
 

@@ -6,10 +6,11 @@ import type {
   ProfileInstrumentDto,
   ProfilePortfolioLinkDto,
   PublicProfileDto,
+  ReputationStatsDto,
   StateDto,
   WeeklyAvailabilitySlotDto,
 } from '@hueso/shared';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../client.js';
 import {
   genres,
@@ -20,6 +21,7 @@ import {
   profileInstruments,
   profilePortfolioLinks,
   profileWeeklyAvailability,
+  reviews,
   states,
 } from '../schema/index.js';
 
@@ -101,6 +103,38 @@ export function mapGenreRow(row: typeof genres.$inferSelect): GenreDto {
   };
 }
 
+export async function loadUserReputationMap(
+  db: DbExecutor,
+  userIds: string[],
+): Promise<Map<string, ReputationStatsDto>> {
+  const uniqueIds = [...new Set(userIds)];
+  const map = new Map<string, ReputationStatsDto>();
+  if (uniqueIds.length === 0) {
+    return map;
+  }
+
+  const rows = await db
+    .select({
+      revieweeId: reviews.revieweeId,
+      reviewsCount: sql<number>`count(*)::int`,
+      averageRating: sql<number | null>`round(avg(${reviews.rating})::numeric, 1)::float8`,
+    })
+    .from(reviews)
+    .where(inArray(reviews.revieweeId, uniqueIds))
+    .groupBy(reviews.revieweeId);
+
+  for (const userId of uniqueIds) {
+    map.set(userId, { averageRating: null, reviewsCount: 0 });
+  }
+  for (const row of rows) {
+    map.set(row.revieweeId, {
+      averageRating: row.reviewsCount > 0 ? Number(row.averageRating) : null,
+      reviewsCount: row.reviewsCount,
+    });
+  }
+  return map;
+}
+
 export async function hydratePublicProfilesMap(
   db: DbExecutor,
   profileIds: string[],
@@ -126,7 +160,8 @@ export async function hydratePublicProfilesMap(
     return map;
   }
 
-  const [instRows, genreRows, linkRows] = await Promise.all([
+  const profileUserIds = profileRows.map((r) => r.profile.userId);
+  const [instRows, genreRows, linkRows, reputationMap] = await Promise.all([
     db
       .select({
         profileId: profileInstruments.profileId,
@@ -152,6 +187,7 @@ export async function hydratePublicProfilesMap(
       .from(profilePortfolioLinks)
       .where(inArray(profilePortfolioLinks.profileId, uniqueIds))
       .orderBy(asc(profilePortfolioLinks.sortOrder)),
+    loadUserReputationMap(db, profileUserIds),
   ]);
 
   const instByProfile = new Map<string, ProfileInstrumentDto[]>();
@@ -212,6 +248,8 @@ export async function hydratePublicProfilesMap(
       instruments: profileInstrumentsList,
       genres: genresByProfile.get(row.profile.id) ?? [],
       portfolioLinks: linksByProfile.get(row.profile.id) ?? [],
+      averageRating: reputationMap.get(row.profile.userId)?.averageRating ?? null,
+      reviewsCount: reputationMap.get(row.profile.userId)?.reviewsCount ?? 0,
     });
   }
 

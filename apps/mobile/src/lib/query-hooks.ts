@@ -4,9 +4,11 @@ import type {
   CreateBlockedDateRequest,
   CreateDirectRequest,
   CreateGigRequest,
+  CreateReviewRequest,
   ListApplicationsQuery,
   ListDirectRequestsQuery,
   ListGigsQuery,
+  ListMusicianReviewsQuery,
   ListMusiciansQuery,
   ListMyGigsQuery,
   LocationsQuery,
@@ -25,6 +27,7 @@ import {
   gigsApi,
   musiciansApi,
   profilesApi,
+  reviewsApi,
 } from './api-client';
 import { useAuth } from './auth-context';
 
@@ -44,6 +47,10 @@ export const queryKeys = {
   musicianProfile: (userId: string) => ['musicians', 'detail', userId] as const,
   musicianCalendar: (userId: string, month?: string) =>
     ['musicians', 'calendar', userId, month ?? 'current'] as const,
+  musicianReviews: (userId: string, query: Partial<ListMusicianReviewsQuery> = {}) =>
+    ['musicians', 'reviews', userId, query] as const,
+  pendingReviews: ['reviews', 'pending'] as const,
+  myReviews: ['reviews', 'mine'] as const,
   receivedDirectRequests: (filters: Partial<ListDirectRequestsQuery>) =>
     ['directRequests', 'received', filters] as const,
   sentDirectRequests: (filters: Partial<ListDirectRequestsQuery>) =>
@@ -147,6 +154,35 @@ export function useMusicianCalendarQuery(userId: string | undefined, month: stri
     queryKey: queryKeys.musicianCalendar(userId ?? '', month),
     queryFn: () => musiciansApi.getCalendar(userId ?? '', month),
     enabled: Boolean(userId) && Boolean(month),
+  });
+}
+
+export function useMusicianReviewsQuery(
+  userId: string,
+  query: Partial<ListMusicianReviewsQuery> = { limit: 20, offset: 0 },
+) {
+  return useQuery({
+    queryKey: queryKeys.musicianReviews(userId, query),
+    queryFn: () => musiciansApi.getReviews(userId, query),
+    enabled: Boolean(userId),
+  });
+}
+
+export function usePendingReviewsQuery() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.pendingReviews,
+    queryFn: reviewsApi.pending,
+    enabled: Boolean(user),
+  });
+}
+
+export function useMyReviewsQuery() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.myReviews,
+    queryFn: reviewsApi.mine,
+    enabled: Boolean(user),
   });
 }
 
@@ -310,6 +346,21 @@ export function useCancelDirectRequestMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['directRequests'] });
       void queryClient.invalidateQueries({ queryKey: ['musicians', 'calendar'] });
+    },
+  });
+}
+
+export function useCreateReviewMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateReviewRequest) => reviewsApi.create(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['musicians'] });
+      void queryClient.invalidateQueries({ queryKey: ['reviews'] });
+      void queryClient.invalidateQueries({ queryKey: ['applications'] });
+      void queryClient.invalidateQueries({ queryKey: ['directRequests'] });
+      void queryClient.invalidateQueries({ queryKey: ['gigs'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myProfile });
     },
   });
 }

@@ -49,7 +49,7 @@ export async function setupTestDatabase(): Promise<DatabaseHandle> {
 
 export async function resetTestData(db: AppDatabase): Promise<void> {
   await db.execute(
-    sql`TRUNCATE TABLE direct_requests, gig_applications, gig_instruments, gig_genres, profile_blocked_dates, profile_weekly_availability, profile_portfolio_links, profile_genres, profile_instruments, gigs, musician_profiles, password_reset_tokens, refresh_tokens, users, local_sponsors RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE reviews, direct_requests, gig_applications, gig_instruments, gig_genres, profile_blocked_dates, profile_weekly_availability, profile_portfolio_links, profile_genres, profile_instruments, gigs, musician_profiles, password_reset_tokens, refresh_tokens, users, local_sponsors RESTART IDENTITY CASCADE`,
   );
 }
 

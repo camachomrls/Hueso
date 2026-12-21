@@ -189,6 +189,8 @@ export const gigOrganizerSummarySchema = z.object({
   displayName: z.string(),
   avatarUrl: z.string().nullable(),
   isVerified: z.boolean(),
+  averageRating: z.number().nullable(),
+  reviewsCount: z.number().int().min(0),
 });
 export type GigOrganizerSummaryDto = z.infer<typeof gigOrganizerSummarySchema>;
 
@@ -238,6 +240,8 @@ export const gigDetailSchema = gigSummarySchema.extend({
     .object({
       isOwner: z.boolean(),
       myApplication: myApplicationSchema.nullable(),
+      canReviewOrganizer: z.boolean(),
+      hasReviewedOrganizer: z.boolean(),
     })
     .optional(),
 });

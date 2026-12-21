@@ -1,5 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { PORTFOLIO_PLATFORM_LABELS, PROFICIENCY_LEVEL_LABELS } from '@hueso/shared';
+import {
+  PORTFOLIO_PLATFORM_LABELS,
+  PROFICIENCY_LEVEL_LABELS,
+  REVIEW_TAG_LABELS,
+} from '@hueso/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -14,13 +18,15 @@ import { Badge } from '../../../src/components/ui/Badge';
 import { Button } from '../../../src/components/ui/Button';
 import { Card } from '../../../src/components/ui/Card';
 import { EmptyState } from '../../../src/components/ui/EmptyState';
+import { RatingBadge } from '../../../src/components/ui/RatingBadge';
 import { ScreenContainer } from '../../../src/components/ui/ScreenContainer';
 import { SectionHeading } from '../../../src/components/ui/SectionHeading';
 import { GigCardSkeleton } from '../../../src/components/ui/Skeleton';
 import { useAuth } from '../../../src/lib/auth-context';
-import { formatMunicipalityShort, openExternalUrl } from '../../../src/lib/format';
+import { formatGigDate, formatMunicipalityShort, openExternalUrl } from '../../../src/lib/format';
 import {
   useMusicianCalendarQuery,
+  useMusicianReviewsQuery,
   usePublicMusicianProfileQuery,
 } from '../../../src/lib/query-hooks';
 import { getPlatformIcon } from '../../../src/lib/status-ui';
@@ -47,6 +53,7 @@ export default function PublicMusicianProfileScreen() {
 
   const profileQuery = usePublicMusicianProfileQuery(userId);
   const calendarQuery = useMusicianCalendarQuery(userId, calendarMonth);
+  const reviewsQuery = useMusicianReviewsQuery(userId);
   const profile = profileQuery.data;
   const isOwnProfile = Boolean(user && userId && user.userId === userId);
 
@@ -146,6 +153,10 @@ export default function PublicMusicianProfileScreen() {
               <Badge
                 label={`${profile.yearsExperience} ${profile.yearsExperience === 1 ? 'año exp.' : 'años exp.'}`}
                 tone="neutral"
+              />
+              <RatingBadge
+                averageRating={profile.averageRating}
+                reviewsCount={profile.reviewsCount}
               />
               {profile.completedGigsCount > 0 ? (
                 <Badge
@@ -268,6 +279,89 @@ export default function PublicMusicianProfileScreen() {
                     </View>
                     <Ionicons name="open-outline" size={16} color={colors.textSecondary} />
                   </Pressable>
+                ))}
+              </View>
+            )}
+          </Card>
+
+          {/* Reseñas y calificaciones */}
+          <Card style={styles.sectionCard}>
+            <SectionHeading
+              title="Reseñas y calificaciones"
+              right={
+                <RatingBadge
+                  averageRating={reviewsQuery.data?.averageRating ?? profile.averageRating}
+                  reviewsCount={reviewsQuery.data?.reviewsCount ?? profile.reviewsCount}
+                  compact
+                />
+              }
+            />
+            {(reviewsQuery.data?.reviews.length ?? 0) === 0 ? (
+              <EmptyState
+                icon="star-outline"
+                title="Aún sin reseñas verificadas"
+                description="Las reseñas aparecen solo después de completar un hueso o solicitud directa confirmada."
+              />
+            ) : (
+              <View style={styles.rowsStack}>
+                {reviewsQuery.data?.reviews.map((rev) => (
+                  <View
+                    key={rev.id}
+                    style={[
+                      styles.reviewCard,
+                      { backgroundColor: colors.innerCard, borderColor: colors.border },
+                    ]}
+                  >
+                    <View style={styles.reviewHeaderRow}>
+                      <Pressable
+                        onPress={() => router.push(`/musician/${rev.reviewer.userId}`)}
+                        style={styles.reviewerIdentity}
+                      >
+                        <Avatar
+                          avatarUrl={rev.reviewer.avatarUrl}
+                          displayName={rev.reviewer.displayName}
+                          size="sm"
+                        />
+                        <View style={styles.flex}>
+                          <Text
+                            style={[styles.linkLabel, { color: colors.textPrimary }]}
+                            numberOfLines={1}
+                          >
+                            {rev.reviewer.displayName}
+                          </Text>
+                          <Text
+                            style={[styles.linkHost, { color: colors.textMuted }]}
+                            numberOfLines={1}
+                          >
+                            {formatGigDate(rev.createdAt.slice(0, 10))}
+                          </Text>
+                        </View>
+                      </Pressable>
+                      <View style={styles.starsMiniRow}>
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Ionicons
+                            key={s}
+                            name={s <= rev.rating ? 'star' : 'star-outline'}
+                            size={13}
+                            color={s <= rev.rating ? colors.accent : colors.borderStrong}
+                          />
+                        ))}
+                      </View>
+                    </View>
+
+                    <View style={styles.tagsWrap}>
+                      <Badge label={rev.contextLabel} tone="success" showDot />
+                      {rev.tags.map((tag) => (
+                        <Badge key={tag} label={REVIEW_TAG_LABELS[tag]} tone="neutral" />
+                      ))}
+                    </View>
+
+                    {rev.comment ? (
+                      <Text style={[styles.bioText, { color: colors.textSoft }]}>
+                        “{rev.comment}”
+                      </Text>
+                    ) : null}
+                  </View>
                 ))}
               </View>
             )}
@@ -446,5 +540,30 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
+  },
+  flex: { flex: 1 },
+  reviewCard: {
+    borderWidth: 1,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  reviewHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  reviewerIdentity: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minWidth: 0,
+  },
+  starsMiniRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
 });

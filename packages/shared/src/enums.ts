@@ -31,6 +31,25 @@ export const CALENDAR_BUSY_REASONS = [
 export type CalendarBusyReason = (typeof CALENDAR_BUSY_REASONS)[number];
 export const calendarBusyReasonSchema = z.enum(CALENDAR_BUSY_REASONS);
 
+export const REVIEW_SOURCE_TYPES = ['GIG', 'DIRECT_REQUEST'] as const;
+export type ReviewSourceType = (typeof REVIEW_SOURCE_TYPES)[number];
+export const reviewSourceTypeSchema = z.enum(REVIEW_SOURCE_TYPES);
+
+export const REVIEW_TAGS = [
+  'PUNTUAL',
+  'BUEN_NIVEL',
+  'BUENA_ACTITUD',
+  'REPERTORIO_SOLIDO',
+  'PAGO_CUMPLIDO',
+  'BUENA_ORGANIZACION',
+] as const;
+export type ReviewTag = (typeof REVIEW_TAGS)[number];
+export const reviewTagSchema = z.enum(REVIEW_TAGS);
+
+export const MUSICIAN_SORT_OPTIONS = ['recent', 'rating'] as const;
+export type MusicianSortOption = (typeof MUSICIAN_SORT_OPTIONS)[number];
+export const musicianSortSchema = z.enum(MUSICIAN_SORT_OPTIONS);
+
 export const APPLICATION_DECISIONS = ['ACCEPT', 'REJECT'] as const;
 export type ApplicationDecision = (typeof APPLICATION_DECISIONS)[number];
 export const applicationDecisionSchema = z.enum(APPLICATION_DECISIONS);
@@ -113,6 +132,15 @@ export const DIRECT_REQUEST_STATUS_LABELS: Record<DirectRequestStatus, string> =
   ACCEPTED: 'Aceptada',
   REJECTED: 'Rechazada',
   CANCELLED: 'Cancelada',
+};
+
+export const REVIEW_TAG_LABELS: Record<ReviewTag, string> = {
+  PUNTUAL: 'Puntual',
+  BUEN_NIVEL: 'Buen nivel',
+  BUENA_ACTITUD: 'Buena actitud',
+  REPERTORIO_SOLIDO: 'Repertorio sólido',
+  PAGO_CUMPLIDO: 'Pago cumplido',
+  BUENA_ORGANIZACION: 'Buena organización',
 };
 
 export const DRESS_CODE_LABELS: Record<DressCode, string> = {

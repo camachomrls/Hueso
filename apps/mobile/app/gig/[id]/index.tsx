@@ -17,6 +17,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { AddReviewModal, type ReviewTargetContext } from '../../../src/components/AddReviewModal';
 import { ResponsiveShell } from '../../../src/components/layout/ResponsiveShell';
 import { Avatar } from '../../../src/components/ui/Avatar';
 import { Badge } from '../../../src/components/ui/Badge';
@@ -25,6 +26,7 @@ import { Card } from '../../../src/components/ui/Card';
 import { Chip } from '../../../src/components/ui/Chip';
 import { EmptyState } from '../../../src/components/ui/EmptyState';
 import { Input } from '../../../src/components/ui/Input';
+import { RatingBadge } from '../../../src/components/ui/RatingBadge';
 import { ScreenContainer } from '../../../src/components/ui/ScreenContainer';
 import { SectionHeading } from '../../../src/components/ui/SectionHeading';
 import { GigCardSkeleton } from '../../../src/components/ui/Skeleton';
@@ -80,6 +82,7 @@ export default function GigDetailScreen() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [showWhatsappGate, setShowWhatsappGate] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<ReviewTargetContext | null>(null);
 
   useEffect(() => {
     if (gig && selectedInstrumentId === undefined) {
@@ -407,6 +410,11 @@ export default function GigDetailScreen() {
                   {gig.organizer.isVerified ? (
                     <Ionicons name="checkmark-circle" size={16} color={colors.accent} />
                   ) : null}
+                  <RatingBadge
+                    averageRating={gig.organizer.averageRating}
+                    reviewsCount={gig.organizer.reviewsCount}
+                    compact
+                  />
                 </View>
                 <Text style={[styles.profileLinkText, { color: colors.accent }]}>Ver perfil →</Text>
               </View>
@@ -481,6 +489,28 @@ export default function GigDetailScreen() {
                     loading={withdrawMutation.isPending}
                     onPress={() => void withdrawMutation.mutateAsync(myApp.id)}
                   />
+                ) : null}
+
+                {gig.viewerContext?.canReviewOrganizer ? (
+                  <Button
+                    title="Calificar al organizador"
+                    icon="star-outline"
+                    onPress={() =>
+                      setReviewTarget({
+                        sourceType: 'GIG',
+                        gigId: gig.id,
+                        reviewee: {
+                          userId: gig.organizer.userId,
+                          displayName: gig.organizer.displayName,
+                          avatarUrl: gig.organizer.avatarUrl,
+                        },
+                        title: gig.title,
+                        eventDate: gig.eventDate,
+                      })
+                    }
+                  />
+                ) : gig.viewerContext?.hasReviewedOrganizer ? (
+                  <Badge label="Calificado ✓" tone="success" />
                 ) : null}
               </Card>
             ) : gig.status !== 'OPEN' ? (
@@ -570,12 +600,19 @@ export default function GigDetailScreen() {
                             size="sm"
                           />
                           <View style={styles.flex}>
-                            <Text
-                              style={[styles.applicantName, { color: colors.textPrimary }]}
-                              numberOfLines={1}
-                            >
-                              {app.applicantProfile.displayName}
-                            </Text>
+                            <View style={styles.organizerNameRow}>
+                              <Text
+                                style={[styles.applicantName, { color: colors.textPrimary }]}
+                                numberOfLines={1}
+                              >
+                                {app.applicantProfile.displayName}
+                              </Text>
+                              <RatingBadge
+                                averageRating={app.applicantProfile.averageRating}
+                                reviewsCount={app.applicantProfile.reviewsCount}
+                                compact
+                              />
+                            </View>
                             <Text style={[styles.profileLinkText, { color: colors.accent }]}>
                               Ver perfil →
                             </Text>
@@ -683,6 +720,27 @@ export default function GigDetailScreen() {
                               onPress={() => void handleRevoke(app.id)}
                             />
                           )}
+                          {app.canReview ? (
+                            <Button
+                              title="Calificar"
+                              icon="star-outline"
+                              onPress={() =>
+                                setReviewTarget({
+                                  sourceType: 'GIG',
+                                  gigId: gig.id,
+                                  reviewee: {
+                                    userId: app.applicantProfile.userId,
+                                    displayName: app.applicantProfile.displayName,
+                                    avatarUrl: app.applicantProfile.avatarUrl,
+                                  },
+                                  title: gig.title,
+                                  eventDate: gig.eventDate,
+                                })
+                              }
+                            />
+                          ) : app.hasReviewed ? (
+                            <Badge label="Calificado ✓" tone="success" />
+                          ) : null}
                         </View>
                       ) : null}
                     </Card>
@@ -798,6 +856,12 @@ export default function GigDetailScreen() {
             </Pressable>
           </Pressable>
         </Modal>
+
+        <AddReviewModal
+          visible={Boolean(reviewTarget)}
+          target={reviewTarget}
+          onClose={() => setReviewTarget(null)}
+        />
       </ScreenContainer>
     </ResponsiveShell>
   );

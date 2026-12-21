@@ -47,6 +47,7 @@ import {
   municipalities,
   musicianProfiles,
   profileBlockedDates,
+  reviews,
   states,
 } from '../schema/index.js';
 import { expireElapsedOpenGigs, loadGigHydrationExtras, mapGigSummary } from './gig-hydration.js';
@@ -305,6 +306,7 @@ export class PostgresGigsRepository implements GigsRepository {
       this.db,
       rows.map((r) => r.gig.id),
       viewerUserId,
+      rows.map((r) => r.organizerProfile.userId),
     );
 
     return {
@@ -357,6 +359,8 @@ export class PostgresGigsRepository implements GigsRepository {
     const extras = await loadGigHydrationExtras(
       this.db,
       rows.map((r) => r.gig.id),
+      undefined,
+      rows.map((r) => r.organizerProfile.userId),
     );
 
     return {
@@ -777,7 +781,9 @@ export class PostgresGigsRepository implements GigsRepository {
       return null;
     }
 
-    const extras = await loadGigHydrationExtras(db, [row.gig.id], viewerUserId);
+    const extras = await loadGigHydrationExtras(db, [row.gig.id], viewerUserId, [
+      row.organizerProfile.userId,
+    ]);
     const summary = mapGigSummary(row, extras, Boolean(viewerUserId));
 
     let viewerContext: GigDetailDto['viewerContext'];
@@ -807,7 +813,29 @@ export class PostgresGigsRepository implements GigsRepository {
       );
 
       let myApplication: NonNullable<GigDetailDto['viewerContext']>['myApplication'] = null;
+      let hasReviewedOrganizer = false;
+      let canReviewOrganizer = false;
       if (viewerApp) {
+        const [existingReview] = await db
+          .select({ id: reviews.id })
+          .from(reviews)
+          .where(
+            and(
+              eq(reviews.sourceType, 'GIG'),
+              eq(reviews.gigId, row.gig.id),
+              eq(reviews.reviewerId, viewerUserId),
+              eq(reviews.revieweeId, row.gig.organizerUserId),
+            ),
+          )
+          .limit(1);
+
+        hasReviewedOrganizer = Boolean(existingReview);
+        canReviewOrganizer =
+          viewerApp.app.status === 'ACCEPTED' &&
+          row.gig.status !== 'CANCELLED' &&
+          row.gig.endsAt.getTime() <= Date.now() &&
+          !hasReviewedOrganizer;
+
         const primaryInstrumentName =
           viewerApp.matchedInstrument?.name ??
           summary.instruments.find((i) => i.isPrimary)?.instrument.name ??
@@ -853,16 +881,21 @@ export class PostgresGigsRepository implements GigsRepository {
             dressCode: row.gig.dressCode,
             isUrgent: row.gig.isUrgent,
             status: row.gig.status,
+            organizerUserId: row.gig.organizerUserId,
             organizerDisplayName: row.organizerProfile.displayName,
           },
           whatsappHandoff: handoff,
           whatsappHandoffUrl: handoff ? handoff.url : null,
+          canReview: canReviewOrganizer,
+          hasReviewed: hasReviewedOrganizer,
         };
       }
 
       viewerContext = {
         isOwner,
         myApplication,
+        canReviewOrganizer,
+        hasReviewedOrganizer,
       };
     }
 

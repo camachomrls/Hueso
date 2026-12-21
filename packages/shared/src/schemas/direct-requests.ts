@@ -93,5 +93,7 @@ export const directRequestSchema = z.object({
   counterparty: directRequestCounterpartySchema,
   whatsappHandoff: whatsappHandoffSchema.nullable(),
   whatsappHandoffUrl: z.string().url().nullable(),
+  canReview: z.boolean(),
+  hasReviewed: z.boolean(),
 });
 export type DirectRequestDto = z.infer<typeof directRequestSchema>;

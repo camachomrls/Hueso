@@ -3,6 +3,7 @@ import {
   calendarBusyReasonSchema,
   calendarDayStatusSchema,
   experienceLevelQuerySchema,
+  musicianSortSchema,
   proficiencyLevelSchema,
 } from '../enums.js';
 import { genreSchema } from './catalogs.js';
@@ -21,6 +22,8 @@ export const listMusiciansQuerySchema = paginationQuerySchema.extend({
   municipalityId: z.coerce.number().int().positive().optional(),
   proficiencyLevel: proficiencyLevelSchema.optional(),
   experienceLevel: experienceLevelQuerySchema.optional(),
+  minRating: z.coerce.number().min(1).max(5).optional(),
+  sort: musicianSortSchema.optional(),
 });
 export type ListMusiciansQuery = z.infer<typeof listMusiciansQuerySchema>;
 
@@ -38,6 +41,8 @@ export const musicianDirectoryCardSchema = z.object({
   instruments: z.array(profileInstrumentDtoSchema),
   genres: z.array(genreSchema),
   linksCount: z.number().int().min(0),
+  averageRating: z.number().nullable(),
+  reviewsCount: z.number().int().min(0),
 });
 export type MusicianDirectoryCardDto = z.infer<typeof musicianDirectoryCardSchema>;
 
