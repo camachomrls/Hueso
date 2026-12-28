@@ -8,7 +8,7 @@
     "web": "expo start --web",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "export:web": "expo export --platform web",
+    "export:web": "expo export --platform web && node ./scripts/inject-web-meta.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "echo \"Use pnpm export:web or EAS Build for @hueso/mobile\"",
     "test": "echo \"No unit tests configured for @hueso/mobile\""

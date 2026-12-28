@@ -33,8 +33,9 @@ Stack objetivo: **Neon** (PostgreSQL) + **Render** (API Fastify) + **Netlify** (
      ```
    - **Start Command:**
      ```bash
-     pnpm --filter @hueso/api db:migrate:prod && pnpm --filter @hueso/api db:seed:prod && pnpm --filter @hueso/api start
+     pnpm --filter @hueso/api start
      ```
+     _(No pongas `db:migrate:prod` ni `db:seed:prod` en el Start Command en el plan Free de Render para evitar cold starts lentos verificando los 2,478 municipios en cada reactivación. Ejecuta `pnpm db:migrate` / `pnpm db:seed` con `DATABASE_SSL=true` contra Neon solo cuando haya cambios de esquema o catálogos.)_
    - **Health Check Path:** `/health`
 2. Configura las variables de entorno en Render:
    - `NODE_ENV=production`
@@ -46,6 +47,9 @@ Stack objetivo: **Neon** (PostgreSQL) + **Render** (API Fastify) + **Netlify** (
    - `REFRESH_TOKEN_TTL_DAYS=30`
    - `CORS_ORIGIN=https://<tu-sitio>.netlify.app` _(sin barra diagonal final; admite varios separados por coma)_
    - `WEB_APP_URL=https://<tu-sitio>.netlify.app`
+   - `CLOUDINARY_CLOUD_NAME=<tu cloud name>`
+   - `CLOUDINARY_API_KEY=<tu api key>`
+   - `CLOUDINARY_API_SECRET=<tu api secret>` _(recomendado para persistencia permanente de avatares en el plan Free de Render)_
    - `RESEND_API_KEY=<opcional; si se omite, el enlace de recuperación se imprime en logs>`
    - `EMAIL_FROM=Hueso <no-reply@tudominio.mx>`
    - `LOG_LEVEL=info`

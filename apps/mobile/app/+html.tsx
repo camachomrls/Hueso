@@ -8,19 +8,37 @@ export default function Root({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-        <title>Hueso — Suplencias y tocadas para músicos</title>
+        <title>Hueso — Red de músicos en vivo</title>
         <meta
           name="description"
-          content="Encuentra y cubre suplencias urgentes, huesos y tocadas en vivo entre músicos de todo México."
+          content="Encuentra suplencias urgentes, explora músicos por instrumento y municipio, y coordina tocadas en México."
         />
         <meta name="theme-color" content="#11100F" />
-        <meta property="og:title" content="Hueso — Suplencias y tocadas para músicos" />
+        <link rel="manifest" href="/manifest.json" />
+        <link rel="icon" type="image/png" href="/favicon.png" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-title" content="Hueso" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="Hueso" />
+        <meta property="og:locale" content="es_MX" />
+        <meta property="og:url" content="https://hueso-mx.netlify.app" />
+        <meta property="og:title" content="Hueso — Red de músicos en vivo" />
         <meta
           property="og:description"
-          content="Red directa entre músicos en México para cubrir suplencias urgentes y toquines con enlace por WhatsApp."
+          content="Suplencias urgentes, directorio de músicos, disponibilidad y contrataciones directas en México."
         />
-        <meta property="og:type" content="website" />
-        <meta property="og:locale" content="es_MX" />
+        <meta property="og:image" content="https://hueso-mx.netlify.app/og-image.jpg" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="Hueso — Red de músicos en vivo" />
+        <meta
+          name="twitter:description"
+          content="Suplencias urgentes, directorio de músicos, disponibilidad y contrataciones directas en México."
+        />
+        <meta name="twitter:image" content="https://hueso-mx.netlify.app/og-image.jpg" />
         <ScrollViewStyleReset />
       </head>
       <body>{children}</body>

@@ -7,8 +7,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Redirect, Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BrandWordmark } from '../src/components/layout/BrandWordmark';
 import { AuthProvider, useAuth } from '../src/lib/auth-context';
@@ -74,6 +81,21 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+      return;
+    }
+
+    const { hostname } = window.location;
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return;
+    }
+
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Non-fatal: app functions normally without a service worker.
+    });
+  }, []);
+
   const [queryClient] = useState(
     () =>
       new QueryClient({

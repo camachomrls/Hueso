@@ -1,0 +1,32 @@
+{
+  "name": "Hueso — Red de músicos en vivo",
+  "short_name": "Hueso",
+  "description": "Encuentra suplencias urgentes, explora músicos por instrumento y municipio, y coordina tocadas sin intermediarios.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "lang": "es-MX",
+  "background_color": "#11100F",
+  "theme_color": "#11100F",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
