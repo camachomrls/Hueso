@@ -34,6 +34,7 @@ export const musicianProfiles = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     displayName: varchar('display_name', { length: 120 }).notNull(),
     avatarUrl: text('avatar_url'),
+    bannerUrl: text('banner_url'),
     municipalityId: integer('municipality_id').references(() => municipalities.id, {
       onDelete: 'set null',
     }),

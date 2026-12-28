@@ -1,0 +1,1 @@
+ALTER TABLE "musician_profiles" ADD COLUMN "banner_url" text;

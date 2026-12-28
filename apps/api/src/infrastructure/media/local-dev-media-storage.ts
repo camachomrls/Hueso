@@ -2,48 +2,62 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {
-  AllowedAvatarMimeType,
+  AllowedMediaMimeType,
   MediaStoragePort,
   UploadAvatarParams,
+  UploadBannerParams,
+  UploadMediaParams,
 } from '../../domain/ports/media-storage.port.js';
 
-const MIME_TO_EXTENSION: Record<AllowedAvatarMimeType, string> = {
+const MIME_TO_EXTENSION: Record<AllowedMediaMimeType, string> = {
   'image/jpeg': '.jpg',
   'image/png': '.png',
   'image/webp': '.webp',
 };
 
 export interface LocalDevMediaStorageOptions {
-  uploadsDir: string;
+  uploadsRootDir: string;
   defaultBaseUrl: string;
   memoryOnly?: boolean;
 }
 
 export class LocalDevMediaStorage implements MediaStoragePort {
-  private readonly uploadsDir: string;
+  private readonly uploadsRootDir: string;
   private readonly defaultBaseUrl: string;
   private readonly memoryOnly: boolean;
 
   constructor(options: LocalDevMediaStorageOptions) {
-    this.uploadsDir = options.uploadsDir;
+    this.uploadsRootDir = options.uploadsRootDir;
     this.defaultBaseUrl = options.defaultBaseUrl.replace(/\/+$/, '');
     this.memoryOnly = options.memoryOnly ?? false;
   }
 
-  public async uploadAvatar(params: UploadAvatarParams): Promise<{ url: string }> {
+  public uploadAvatar(params: UploadAvatarParams): Promise<{ url: string }> {
+    return this.saveImage('avatars', params);
+  }
+
+  public uploadBanner(params: UploadBannerParams): Promise<{ url: string }> {
+    return this.saveImage('banners', params);
+  }
+
+  private async saveImage(
+    subfolder: 'avatars' | 'banners',
+    params: UploadMediaParams,
+  ): Promise<{ url: string }> {
     const ext = MIME_TO_EXTENSION[params.mimeType];
     const safeUserId = params.userId.replace(/[^a-zA-Z0-9-]/g, '');
     const suffix = randomBytes(4).toString('hex');
     const filename = `${safeUserId}-${Date.now()}-${suffix}${ext}`;
 
     if (!this.memoryOnly) {
-      await fs.mkdir(this.uploadsDir, { recursive: true });
-      await fs.writeFile(path.join(this.uploadsDir, filename), params.buffer);
+      const targetDir = path.join(this.uploadsRootDir, subfolder);
+      await fs.mkdir(targetDir, { recursive: true });
+      await fs.writeFile(path.join(targetDir, filename), params.buffer);
     }
 
     const baseUrl = (params.publicBaseUrl ?? this.defaultBaseUrl).replace(/\/+$/, '');
     return {
-      url: `${baseUrl}/uploads/avatars/${filename}`,
+      url: `${baseUrl}/uploads/${subfolder}/${filename}`,
     };
   }
 }

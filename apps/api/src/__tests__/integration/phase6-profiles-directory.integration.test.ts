@@ -1,7 +1,7 @@
 import { ERROR_CODES } from '@hueso/shared';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { MAX_AVATAR_BYTES } from '../../domain/ports/media-storage.port.js';
+import { MAX_AVATAR_BYTES, MAX_BANNER_BYTES } from '../../domain/ports/media-storage.port.js';
 import type { DatabaseHandle } from '../../infrastructure/database/client.js';
 import {
   createIntegrationApp,
@@ -278,6 +278,187 @@ describe('Phase 6: Enriched Profiles, Avatar Upload, Directory & Handoff (Postgr
     });
     expect(oversizedRes.statusCode).toBe(400);
     expect(oversizedRes.json().error.code).toBe(ERROR_CODES.VALIDATION_ERROR);
+  });
+
+  it('handles POST/DELETE /api/v1/profiles/me/banner validation, public exposure, and privacy', async () => {
+    const user = await registerTestUser(app, {
+      email: 'banner.p6@hueso.mx',
+      displayName: 'Carlos Portada',
+      whatsappPhone: '9615003344',
+    });
+
+    // Unauthenticated POST & DELETE rejected
+    const unauthPng = buildMultipartPayload({
+      fieldName: 'banner',
+      filename: 'portada.png',
+      contentType: 'image/png',
+      content: VALID_PNG_BYTES,
+    });
+    const unauthPostRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/profiles/me/banner',
+      headers: unauthPng.headers,
+      payload: unauthPng.payload,
+    });
+    expect(unauthPostRes.statusCode).toBe(401);
+
+    const unauthDelRes = await app.inject({
+      method: 'DELETE',
+      url: '/api/v1/profiles/me/banner',
+    });
+    expect(unauthDelRes.statusCode).toBe(401);
+
+    // Valid PNG upload
+    const pngRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/profiles/me/banner',
+      headers: {
+        authorization: `Bearer ${user.accessToken}`,
+        ...unauthPng.headers,
+      },
+      payload: unauthPng.payload,
+    });
+    expect(pngRes.statusCode).toBe(200);
+    const pngUrl = pngRes.json().bannerUrl as string;
+    expect(pngUrl).toContain('/uploads/banners/');
+    expect(pngUrl).toMatch(/\.png$/);
+
+    // Valid JPEG upload replaces bannerUrl
+    const jpegPayload = buildMultipartPayload({
+      fieldName: 'banner',
+      filename: 'portada.jpg',
+      contentType: 'image/jpeg',
+      content: VALID_JPEG_BYTES,
+    });
+    const jpegRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/profiles/me/banner',
+      headers: {
+        authorization: `Bearer ${user.accessToken}`,
+        ...jpegPayload.headers,
+      },
+      payload: jpegPayload.payload,
+    });
+    expect(jpegRes.statusCode).toBe(200);
+    const jpegUrl = jpegRes.json().bannerUrl as string;
+    expect(jpegUrl).toContain('/uploads/banners/');
+    expect(jpegUrl).toMatch(/\.jpg$/);
+
+    // Image between 3MB and 5MB succeeds for banner (proves plugin limit is 5MB)
+    const midSizedPayload = buildMultipartPayload({
+      fieldName: 'banner',
+      filename: 'escenario.jpg',
+      contentType: 'image/jpeg',
+      content: Buffer.alloc(MAX_AVATAR_BYTES + 256 * 1024, 0xff),
+    });
+    const midSizedRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/profiles/me/banner',
+      headers: {
+        authorization: `Bearer ${user.accessToken}`,
+        ...midSizedPayload.headers,
+      },
+      payload: midSizedPayload.payload,
+    });
+    expect(midSizedRes.statusCode).toBe(200);
+    const savedBannerUrl = midSizedRes.json().bannerUrl as string;
+    expect(savedBannerUrl).toContain('/uploads/banners/');
+    expect(savedBannerUrl).toMatch(/\.jpg$/);
+
+    // Persisted on /profiles/me and /musicians/:userId with zero private leaks
+    const myProfileRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/profiles/me',
+      headers: { authorization: `Bearer ${user.accessToken}` },
+    });
+    expect(myProfileRes.statusCode).toBe(200);
+    expect(myProfileRes.json().bannerUrl).toBe(savedBannerUrl);
+
+    const publicRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/musicians/${user.user.userId}`,
+    });
+    expect(publicRes.statusCode).toBe(200);
+    const publicJson = publicRes.json();
+    expect(publicJson.bannerUrl).toBe(savedBannerUrl);
+    expect(publicJson.whatsappPhone).toBeUndefined();
+    expect(publicJson.email).toBeUndefined();
+    expect(publicJson.planTier).toBeUndefined();
+    expect(JSON.stringify(publicJson)).not.toContain('9615003344');
+    expect(JSON.stringify(publicJson)).not.toContain('banner.p6@hueso.mx');
+
+    // Invalid MIME rejected with 400
+    const badMimePayload = buildMultipartPayload({
+      fieldName: 'banner',
+      filename: 'nota.txt',
+      contentType: 'text/plain',
+      content: Buffer.from('not an image', 'utf8'),
+    });
+    const badMimeRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/profiles/me/banner',
+      headers: {
+        authorization: `Bearer ${user.accessToken}`,
+        ...badMimePayload.headers,
+      },
+      payload: badMimePayload.payload,
+    });
+    expect(badMimeRes.statusCode).toBe(400);
+    expect(badMimeRes.json().error.code).toBe(ERROR_CODES.VALIDATION_ERROR);
+
+    // Oversized (> 5MB) payload rejected with 400
+    const oversizedPayload = buildMultipartPayload({
+      fieldName: 'banner',
+      filename: 'gigante.png',
+      contentType: 'image/png',
+      content: Buffer.alloc(MAX_BANNER_BYTES + 1024, 0xab),
+    });
+    const oversizedRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/profiles/me/banner',
+      headers: {
+        authorization: `Bearer ${user.accessToken}`,
+        ...oversizedPayload.headers,
+      },
+      payload: oversizedPayload.payload,
+    });
+    expect(oversizedRes.statusCode).toBe(400);
+    expect(oversizedRes.json().error.code).toBe(ERROR_CODES.VALIDATION_ERROR);
+
+    // DELETE clears banner_url to null across /profiles/me and /musicians/:userId
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: '/api/v1/profiles/me/banner',
+      headers: { authorization: `Bearer ${user.accessToken}` },
+    });
+    expect(delRes.statusCode).toBe(204);
+
+    const myAfterDel = await app.inject({
+      method: 'GET',
+      url: '/api/v1/profiles/me',
+      headers: { authorization: `Bearer ${user.accessToken}` },
+    });
+    expect(myAfterDel.statusCode).toBe(200);
+    expect(myAfterDel.json().bannerUrl).toBeNull();
+
+    const publicAfterDel = await app.inject({
+      method: 'GET',
+      url: `/api/v1/musicians/${user.user.userId}`,
+    });
+    expect(publicAfterDel.statusCode).toBe(200);
+    const publicAfterDelJson = publicAfterDel.json();
+    expect(publicAfterDelJson.bannerUrl).toBeNull();
+    expect(publicAfterDelJson.whatsappPhone).toBeUndefined();
+    expect(publicAfterDelJson.email).toBeUndefined();
+    expect(JSON.stringify(publicAfterDelJson)).not.toContain('9615003344');
+    expect(JSON.stringify(publicAfterDelJson)).not.toContain('banner.p6@hueso.mx');
+
+    // OpenAPI spec exposes POST and DELETE /api/v1/profiles/me/banner
+    const specRes = await app.inject({ method: 'GET', url: '/docs/json' });
+    expect(specRes.statusCode).toBe(200);
+    const bannerPath = specRes.json().paths['/api/v1/profiles/me/banner'];
+    expect(bannerPath?.post).toBeDefined();
+    expect(bannerPath?.delete).toBeDefined();
   });
 
   it('filters public musician directory and NEVER leaks email or whatsappPhone', async () => {

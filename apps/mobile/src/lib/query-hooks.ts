@@ -392,6 +392,28 @@ export function useUploadAvatarMutation() {
   });
 }
 
+export function useUploadBannerMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (formData: FormData) => profilesApi.uploadBanner(formData),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myProfile });
+      void queryClient.invalidateQueries({ queryKey: ['musicians'] });
+    },
+  });
+}
+
+export function useDeleteBannerMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => profilesApi.deleteBanner(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myProfile });
+      void queryClient.invalidateQueries({ queryKey: ['musicians'] });
+    },
+  });
+}
+
 export function useUpdateWeeklyAvailabilityMutation() {
   const queryClient = useQueryClient();
   return useMutation({

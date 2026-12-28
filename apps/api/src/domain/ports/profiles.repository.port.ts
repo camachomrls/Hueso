@@ -23,6 +23,7 @@ export interface ProfilesRepository {
   updateMyProfileByUserId(userId: string, input: UpdateMyProfileRequest): Promise<MyProfileDto>;
   patchMyProfileByUserId(userId: string, input: PatchMyProfileRequest): Promise<MyProfileDto>;
   updateAvatarUrlByUserId(userId: string, avatarUrl: string): Promise<string>;
+  updateBannerUrlByUserId(userId: string, bannerUrl: string | null): Promise<string | null>;
   replaceWeeklyAvailability(
     userId: string,
     slots: WeeklyAvailabilitySlotDto[],

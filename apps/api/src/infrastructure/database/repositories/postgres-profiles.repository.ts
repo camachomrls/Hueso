@@ -577,6 +577,30 @@ export class PostgresProfilesRepository implements ProfilesRepository {
     return updated.avatarUrl;
   }
 
+  public async updateBannerUrlByUserId(
+    userId: string,
+    bannerUrl: string | null,
+  ): Promise<string | null> {
+    const [updated] = await this.db
+      .update(musicianProfiles)
+      .set({
+        bannerUrl,
+        updatedAt: new Date(),
+      })
+      .where(eq(musicianProfiles.userId, userId))
+      .returning({ bannerUrl: musicianProfiles.bannerUrl });
+
+    if (!updated) {
+      throw new AppError({
+        code: ERROR_CODES.NOT_FOUND,
+        statusCode: 404,
+        message: 'No encontramos tu perfil de músico.',
+      });
+    }
+
+    return updated.bannerUrl;
+  }
+
   public async patchMyProfileByUserId(
     userId: string,
     input: PatchMyProfileRequest,

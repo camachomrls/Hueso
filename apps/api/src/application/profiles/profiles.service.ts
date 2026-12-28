@@ -16,7 +16,7 @@ import {
 import { AppError } from '../../domain/errors/app-error.js';
 import type { PaginatedResult } from '../../domain/ports/gigs.repository.port.js';
 import type {
-  AllowedAvatarMimeType,
+  AllowedMediaMimeType,
   MediaStoragePort,
 } from '../../domain/ports/media-storage.port.js';
 import type { ProfilesRepository } from '../../domain/ports/profiles.repository.port.js';
@@ -50,12 +50,34 @@ export class ProfilesService {
   public async uploadAvatar(params: {
     userId: string;
     buffer: Buffer;
-    mimeType: AllowedAvatarMimeType;
+    mimeType: AllowedMediaMimeType;
     publicBaseUrl?: string;
   }): Promise<{ avatarUrl: string }> {
     const { url } = await this.mediaStorage.uploadAvatar(params);
     const savedUrl = await this.profilesRepo.updateAvatarUrlByUserId(params.userId, url);
     return { avatarUrl: savedUrl };
+  }
+
+  public async uploadBanner(params: {
+    userId: string;
+    buffer: Buffer;
+    mimeType: AllowedMediaMimeType;
+    publicBaseUrl?: string;
+  }): Promise<{ bannerUrl: string }> {
+    const { url } = await this.mediaStorage.uploadBanner(params);
+    const savedUrl = await this.profilesRepo.updateBannerUrlByUserId(params.userId, url);
+    if (!savedUrl) {
+      throw new AppError({
+        code: ERROR_CODES.INTERNAL_SERVER_ERROR,
+        statusCode: 500,
+        message: 'No pudimos guardar tu foto de portada.',
+      });
+    }
+    return { bannerUrl: savedUrl };
+  }
+
+  public async deleteBanner(userId: string): Promise<void> {
+    await this.profilesRepo.updateBannerUrlByUserId(userId, null);
   }
 
   public async getPublicProfile(profileId: string): Promise<PublicProfileDto> {

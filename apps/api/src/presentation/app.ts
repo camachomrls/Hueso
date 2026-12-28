@@ -25,7 +25,7 @@ import {
   ReviewsService,
 } from '../application/index.js';
 import type { EmailSender } from '../domain/ports/email-sender.port.js';
-import { MAX_AVATAR_BYTES, type MediaStoragePort } from '../domain/ports/media-storage.port.js';
+import { MAX_BANNER_BYTES, type MediaStoragePort } from '../domain/ports/media-storage.port.js';
 import type { AppEnv } from '../infrastructure/config/env.js';
 import type { AppDatabase } from '../infrastructure/database/client.js';
 import { PostgresApplicationsRepository } from '../infrastructure/database/repositories/postgres-applications.repository.js';
@@ -86,7 +86,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   await app.register(multipart, {
     limits: {
-      fileSize: MAX_AVATAR_BYTES,
+      fileSize: MAX_BANNER_BYTES,
       files: 1,
     },
   });
@@ -188,13 +188,14 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       options.env.CLOUDINARY_API_KEY &&
       options.env.CLOUDINARY_API_SECRET,
     );
-    const uploadsDir = path.resolve(apiRoot, 'uploads/avatars');
+    const uploadsRootDir = path.resolve(apiRoot, 'uploads');
 
     if (!options.mediaStorage && !hasCloudinary && options.env.NODE_ENV !== 'test') {
-      mkdirSync(uploadsDir, { recursive: true });
+      mkdirSync(path.join(uploadsRootDir, 'avatars'), { recursive: true });
+      mkdirSync(path.join(uploadsRootDir, 'banners'), { recursive: true });
       await app.register(fastifyStatic, {
-        root: uploadsDir,
-        prefix: '/uploads/avatars/',
+        root: uploadsRootDir,
+        prefix: '/uploads/',
         decorateReply: false,
       });
     }
@@ -208,7 +209,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
             apiSecret: options.env.CLOUDINARY_API_SECRET!,
           })
         : new LocalDevMediaStorage({
-            uploadsDir,
+            uploadsRootDir,
             defaultBaseUrl: `http://localhost:${options.env.PORT}`,
             memoryOnly: options.env.NODE_ENV === 'test',
           }));

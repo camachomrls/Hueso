@@ -9,18 +9,20 @@ import {
   updateMyProfileRequestSchema,
   updateWeeklyAvailabilityRequestSchema,
   uploadAvatarResponseSchema,
+  uploadBannerResponseSchema,
   uuidSchema,
   weeklyAvailabilitySlotSchema,
 } from '@hueso/shared';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { ProfilesService } from '../../application/profiles/profiles.service.js';
 import { AppError } from '../../domain/errors/app-error.js';
 import {
-  ALLOWED_AVATAR_MIME_TYPES,
+  ALLOWED_MEDIA_MIME_TYPES,
   MAX_AVATAR_BYTES,
-  type AllowedAvatarMimeType,
+  MAX_BANNER_BYTES,
+  type AllowedMediaMimeType,
 } from '../../domain/ports/media-storage.port.js';
 import { getRequiredAuthUser, requireAuth } from '../plugins/auth-guard.js';
 
@@ -29,8 +31,72 @@ export interface ProfilesRoutesOptions {
   defaultPort?: number;
 }
 
-function isAllowedAvatarMimeType(mimeType: string): mimeType is AllowedAvatarMimeType {
-  return (ALLOWED_AVATAR_MIME_TYPES as readonly string[]).includes(mimeType);
+function isAllowedMediaMimeType(mimeType: string): mimeType is AllowedMediaMimeType {
+  return (ALLOWED_MEDIA_MIME_TYPES as readonly string[]).includes(mimeType);
+}
+
+async function readMultipartImage(
+  request: FastifyRequest,
+  limits: { maxBytes: number; maxSizeLabel: string },
+): Promise<{ buffer: Buffer; mimeType: AllowedMediaMimeType }> {
+  if (!request.isMultipart()) {
+    throw new AppError({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      statusCode: 400,
+      message: 'Envía la imagen usando multipart/form-data.',
+    });
+  }
+
+  const file = await request.file({ limits: { fileSize: limits.maxBytes } });
+  if (!file) {
+    throw new AppError({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      statusCode: 400,
+      message: 'No se recibió ningún archivo de imagen.',
+    });
+  }
+
+  if (!isAllowedMediaMimeType(file.mimetype)) {
+    file.file.resume();
+    throw new AppError({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      statusCode: 400,
+      message: 'Formato no permitido. Usa una imagen JPG, PNG o WebP.',
+    });
+  }
+
+  let buffer: Buffer;
+  try {
+    buffer = await file.toBuffer();
+  } catch (err) {
+    const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : undefined;
+    if (code === 'FST_REQ_FILE_TOO_LARGE') {
+      throw new AppError({
+        code: ERROR_CODES.VALIDATION_ERROR,
+        statusCode: 400,
+        message: `La imagen supera el tamaño máximo permitido de ${limits.maxSizeLabel}.`,
+      });
+    }
+    throw err;
+  }
+
+  if (file.file.truncated || buffer.length > limits.maxBytes) {
+    throw new AppError({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      statusCode: 400,
+      message: `La imagen supera el tamaño máximo permitido de ${limits.maxSizeLabel}.`,
+    });
+  }
+
+  if (buffer.length === 0) {
+    throw new AppError({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      statusCode: 400,
+      message: 'El archivo de imagen está vacío.',
+    });
+  }
+
+  return { buffer, mimeType: file.mimetype };
 }
 
 export async function registerProfilesRoutes(
@@ -118,74 +184,75 @@ export async function registerProfilesRoutes(
     },
     async (request, reply) => {
       const authUser = getRequiredAuthUser(request);
-
-      if (!request.isMultipart()) {
-        throw new AppError({
-          code: ERROR_CODES.VALIDATION_ERROR,
-          statusCode: 400,
-          message: 'Envía la imagen usando multipart/form-data.',
-        });
-      }
-
-      const file = await request.file();
-      if (!file) {
-        throw new AppError({
-          code: ERROR_CODES.VALIDATION_ERROR,
-          statusCode: 400,
-          message: 'No se recibió ningún archivo de imagen.',
-        });
-      }
-
-      if (!isAllowedAvatarMimeType(file.mimetype)) {
-        file.file.resume();
-        throw new AppError({
-          code: ERROR_CODES.VALIDATION_ERROR,
-          statusCode: 400,
-          message: 'Formato no permitido. Usa una imagen JPG, PNG o WebP.',
-        });
-      }
-
-      let buffer: Buffer;
-      try {
-        buffer = await file.toBuffer();
-      } catch (err) {
-        const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : undefined;
-        if (code === 'FST_REQ_FILE_TOO_LARGE') {
-          throw new AppError({
-            code: ERROR_CODES.VALIDATION_ERROR,
-            statusCode: 400,
-            message: 'La imagen supera el tamaño máximo permitido de 3MB.',
-          });
-        }
-        throw err;
-      }
-
-      if (file.file.truncated || buffer.length > MAX_AVATAR_BYTES) {
-        throw new AppError({
-          code: ERROR_CODES.VALIDATION_ERROR,
-          statusCode: 400,
-          message: 'La imagen supera el tamaño máximo permitido de 3MB.',
-        });
-      }
-
-      if (buffer.length === 0) {
-        throw new AppError({
-          code: ERROR_CODES.VALIDATION_ERROR,
-          statusCode: 400,
-          message: 'El archivo de imagen está vacío.',
-        });
-      }
+      const { buffer, mimeType } = await readMultipartImage(request, {
+        maxBytes: MAX_AVATAR_BYTES,
+        maxSizeLabel: '3MB',
+      });
 
       const host = request.headers.host ?? `localhost:${options.defaultPort ?? 3000}`;
       const publicBaseUrl = `${request.protocol}://${host}`;
       const result = await profilesService.uploadAvatar({
         userId: authUser.userId,
         buffer,
-        mimeType: file.mimetype,
+        mimeType,
         publicBaseUrl,
       });
 
       return reply.status(200).send(result);
+    },
+  );
+
+  typedApp.post(
+    '/api/v1/profiles/me/banner',
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ['Profiles'],
+        summary: 'Upload or replace authenticated musician cover banner (JPEG/PNG/WebP, max 5MB)',
+        security: [{ bearerAuth: [] }],
+        consumes: ['multipart/form-data'],
+        response: {
+          200: uploadBannerResponseSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const authUser = getRequiredAuthUser(request);
+      const { buffer, mimeType } = await readMultipartImage(request, {
+        maxBytes: MAX_BANNER_BYTES,
+        maxSizeLabel: '5MB',
+      });
+
+      const host = request.headers.host ?? `localhost:${options.defaultPort ?? 3000}`;
+      const publicBaseUrl = `${request.protocol}://${host}`;
+      const result = await profilesService.uploadBanner({
+        userId: authUser.userId,
+        buffer,
+        mimeType,
+        publicBaseUrl,
+      });
+
+      return reply.status(200).send(result);
+    },
+  );
+
+  typedApp.delete(
+    '/api/v1/profiles/me/banner',
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ['Profiles'],
+        summary: 'Remove authenticated musician cover banner and revert to default stage backdrop',
+        security: [{ bearerAuth: [] }],
+        response: {
+          204: z.void().describe('Portada eliminada'),
+        },
+      },
+    },
+    async (request, reply) => {
+      const authUser = getRequiredAuthUser(request);
+      await profilesService.deleteBanner(authUser.userId);
+      return reply.status(204).send();
     },
   );
 

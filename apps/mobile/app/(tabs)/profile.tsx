@@ -13,9 +13,11 @@ import {
   type WeeklyAvailabilitySlotDto,
 } from '@hueso/shared';
 import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -25,6 +27,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import stageHero from '../../assets/images/stage-hero.jpg';
 import {
   AvailabilityCalendar,
   getCurrentYearMonth,
@@ -48,6 +51,7 @@ import {
   useBlockedDatesQuery,
   useCatalogBootstrapQuery,
   useCreateBlockedDateMutation,
+  useDeleteBannerMutation,
   useDeleteBlockedDateMutation,
   useMusicianCalendarQuery,
   useMyProfileQuery,
@@ -55,6 +59,7 @@ import {
   useUpdateMyProfileMutation,
   useUpdateWeeklyAvailabilityMutation,
   useUploadAvatarMutation,
+  useUploadBannerMutation,
 } from '../../src/lib/query-hooks';
 import { getPlatformIcon } from '../../src/lib/status-ui';
 import { useTheme, type ThemeMode } from '../../src/theme/theme-context';
@@ -72,6 +77,7 @@ const WEEKDAY_NAMES: Record<number, string> = {
 
 const MAX_PORTFOLIO_LINKS = 6;
 const MAX_AVATAR_BYTES = 3 * 1024 * 1024;
+const MAX_BANNER_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 interface EditableInstrument {
@@ -96,6 +102,7 @@ function buildDefaultWeeklySlots(): WeeklyAvailabilitySlotDto[] {
 }
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const { user, signOut } = useAuth();
   const { colors, mode, setMode } = useTheme();
   const { data: catalogs } = useCatalogBootstrapQuery();
@@ -105,6 +112,8 @@ export default function ProfileScreen() {
 
   const updateProfileMutation = useUpdateMyProfileMutation();
   const uploadAvatarMutation = useUploadAvatarMutation();
+  const uploadBannerMutation = useUploadBannerMutation();
+  const deleteBannerMutation = useDeleteBannerMutation();
   const updateWeeklyMutation = useUpdateWeeklyAvailabilityMutation();
   const createBlockedMutation = useCreateBlockedDateMutation();
   const deleteBlockedMutation = useDeleteBlockedDateMutation();
@@ -143,6 +152,11 @@ export default function ProfileScreen() {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [bannerPreviewFailed, setBannerPreviewFailed] = useState(false);
+
+  useEffect(() => {
+    setBannerPreviewFailed(false);
+  }, [myProfileQuery.data?.bannerUrl]);
 
   useEffect(() => {
     const profile = myProfileQuery.data;
@@ -306,6 +320,127 @@ export default function ProfileScreen() {
       setStatusBanner({
         type: 'error',
         text: err instanceof ApiClientError ? err.message : 'No pudimos subir tu foto.',
+      });
+    }
+  };
+
+  const handlePickAndUploadBanner = async () => {
+    setStatusBanner(null);
+
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/jpeg,image/png,image/webp';
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) {
+          return;
+        }
+        if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+          setStatusBanner({
+            type: 'error',
+            text: 'Formato no permitido. Usa una imagen JPG, PNG o WebP.',
+          });
+          return;
+        }
+        if (file.size > MAX_BANNER_BYTES) {
+          setStatusBanner({
+            type: 'error',
+            text: 'La portada supera el tamaño máximo de 5MB.',
+          });
+          return;
+        }
+
+        const formData = new FormData();
+        formData.append('banner', file, file.name);
+        try {
+          await uploadBannerMutation.mutateAsync(formData);
+          setStatusBanner({
+            type: 'success',
+            text: 'Tu foto de portada se actualizó correctamente.',
+          });
+        } catch (err) {
+          setStatusBanner({
+            type: 'error',
+            text: err instanceof ApiClientError ? err.message : 'No pudimos subir tu portada.',
+          });
+        }
+      };
+      input.click();
+      return;
+    }
+
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setStatusBanner({
+        type: 'error',
+        text: 'Necesitamos permiso para acceder a tu galería.',
+      });
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [5, 2],
+      quality: 0.85,
+    });
+
+    if (result.canceled || !result.assets[0]) {
+      return;
+    }
+
+    const asset = result.assets[0];
+    const mimeType = asset.mimeType ?? 'image/jpeg';
+    if (!ALLOWED_MIME_TYPES.includes(mimeType)) {
+      setStatusBanner({
+        type: 'error',
+        text: 'Formato no permitido. Usa una imagen JPG, PNG o WebP.',
+      });
+      return;
+    }
+    if (asset.fileSize && asset.fileSize > MAX_BANNER_BYTES) {
+      setStatusBanner({
+        type: 'error',
+        text: 'La portada supera el tamaño máximo de 5MB.',
+      });
+      return;
+    }
+
+    const formData = new FormData();
+    const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+    formData.append('banner', {
+      uri: asset.uri,
+      name: asset.fileName ?? `banner.${ext}`,
+      type: mimeType,
+    } as unknown as Blob);
+
+    try {
+      await uploadBannerMutation.mutateAsync(formData);
+      setStatusBanner({
+        type: 'success',
+        text: 'Tu foto de portada se actualizó correctamente.',
+      });
+    } catch (err) {
+      setStatusBanner({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'No pudimos subir tu portada.',
+      });
+    }
+  };
+
+  const handleRemoveBanner = async () => {
+    setStatusBanner(null);
+    try {
+      await deleteBannerMutation.mutateAsync();
+      setStatusBanner({
+        type: 'success',
+        text: 'Se quitó tu foto de portada. Se mostrará el fondo de escenario predeterminado.',
+      });
+    } catch (err) {
+      setStatusBanner({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'No pudimos quitar tu portada.',
       });
     }
   };
@@ -526,6 +661,12 @@ export default function ProfileScreen() {
           .join(' · ')
       : 'Agrega tus instrumentos';
 
+  const hasCustomBanner = Boolean(
+    myProfileQuery.data?.bannerUrl &&
+    myProfileQuery.data.bannerUrl.trim().length > 0 &&
+    !bannerPreviewFailed,
+  );
+
   return (
     <ScreenContainer maxWidth={contentWidths.detail}>
       <KeyboardAvoidingView
@@ -535,6 +676,83 @@ export default function ProfileScreen() {
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           {/* Compact atmospheric header card */}
           <Card style={styles.heroHeaderCard}>
+            {/* Foto de portada (opcional) */}
+            <View style={styles.bannerSection}>
+              <View style={styles.bannerHeaderRow}>
+                <Text style={[styles.bannerSectionLabel, { color: colors.textSoft }]}>
+                  Foto de portada (opcional)
+                </Text>
+                <View style={styles.bannerActionsRow}>
+                  <Pressable
+                    onPress={() => void handlePickAndUploadBanner()}
+                    disabled={uploadBannerMutation.isPending || deleteBannerMutation.isPending}
+                    style={[
+                      styles.changePhotoBtn,
+                      { backgroundColor: colors.innerCard, borderColor: colors.border },
+                    ]}
+                  >
+                    {uploadBannerMutation.isPending ? (
+                      <ActivityIndicator size="small" color={colors.accent} />
+                    ) : (
+                      <>
+                        <Ionicons name="image-outline" size={13} color={colors.accent} />
+                        <Text style={[styles.changePhotoText, { color: colors.textPrimary }]}>
+                          Cambiar portada
+                        </Text>
+                      </>
+                    )}
+                  </Pressable>
+
+                  {myProfileQuery.data?.bannerUrl ? (
+                    <Pressable
+                      onPress={() => void handleRemoveBanner()}
+                      disabled={deleteBannerMutation.isPending || uploadBannerMutation.isPending}
+                      style={[
+                        styles.changePhotoBtn,
+                        { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                      ]}
+                    >
+                      {deleteBannerMutation.isPending ? (
+                        <ActivityIndicator size="small" color={colors.dangerText} />
+                      ) : (
+                        <>
+                          <Ionicons name="trash-outline" size={13} color={colors.dangerText} />
+                          <Text style={[styles.changePhotoText, { color: colors.dangerText }]}>
+                            Quitar
+                          </Text>
+                        </>
+                      )}
+                    </Pressable>
+                  ) : null}
+                </View>
+              </View>
+
+              <View style={[styles.bannerPreviewFrame, { borderColor: colors.border }]}>
+                <Image
+                  source={hasCustomBanner ? { uri: myProfileQuery.data!.bannerUrl! } : stageHero}
+                  style={[styles.bannerPreviewImg, !hasCustomBanner && styles.bannerPreviewDimmed]}
+                  resizeMode="cover"
+                  onError={() => {
+                    if (hasCustomBanner) {
+                      setBannerPreviewFailed(true);
+                    }
+                  }}
+                />
+                {!hasCustomBanner ? (
+                  <View style={styles.bannerFallbackTag}>
+                    <Text style={styles.bannerFallbackTagText}>Fondo predeterminado</Text>
+                  </View>
+                ) : null}
+              </View>
+
+              <Text style={[styles.bannerHint, { color: colors.textMuted }]}>
+                Opcional: usa una foto en escenario o tocando en vivo (máx. 5MB). Tu avatar circular
+                de abajo es ideal para una foto clara de tu rostro.
+              </Text>
+            </View>
+
+            <View style={[styles.identityDivider, { borderTopColor: colors.border }]} />
+
             <View style={styles.identityRow}>
               <View style={styles.avatarColumn}>
                 <Avatar
@@ -605,6 +823,15 @@ export default function ProfileScreen() {
                 reviewsCount={myProfileQuery.data?.reviewsCount}
               />
             </View>
+
+            {user?.userId ? (
+              <Button
+                title="Ver perfil público"
+                variant="secondary"
+                icon="eye-outline"
+                onPress={() => router.push(`/musician/${user.userId}`)}
+              />
+            ) : null}
           </Card>
 
           {statusBanner ? (
@@ -1147,6 +1374,64 @@ const styles = StyleSheet.create({
   },
   heroHeaderCard: {
     gap: spacing.md,
+  },
+  bannerSection: {
+    gap: spacing.xs + 2,
+  },
+  bannerHeaderRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
+  bannerSectionLabel: {
+    ...typography.captionStrong,
+  },
+  bannerActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  bannerPreviewFrame: {
+    width: '100%',
+    height: 108,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+    backgroundColor: '#11100F',
+    position: 'relative',
+  },
+  bannerPreviewImg: {
+    width: '100%',
+    height: '100%',
+  },
+  bannerPreviewDimmed: {
+    opacity: 0.65,
+  },
+  bannerFallbackTag: {
+    position: 'absolute',
+    right: spacing.sm,
+    bottom: spacing.sm,
+    backgroundColor: 'rgba(17, 16, 15, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 242, 235, 0.20)',
+    borderRadius: radii.full,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+  },
+  bannerFallbackTagText: {
+    ...typography.micro,
+    letterSpacing: 0,
+    color: '#F5F2EB',
+  },
+  bannerHint: {
+    ...typography.micro,
+    letterSpacing: 0,
+    lineHeight: 16,
+  },
+  identityDivider: {
+    borderTopWidth: 1,
   },
   identityRow: {
     flexDirection: 'row',

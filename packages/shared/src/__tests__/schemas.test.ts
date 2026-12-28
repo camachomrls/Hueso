@@ -11,9 +11,12 @@ import {
   musicianCalendarQuerySchema,
   normalizeMexicanWhatsappPhone,
   normalizeProficiencyLevel,
+  publicMusicianProfileSchema,
+  publicProfileSchema,
   respondDirectRequestSchema,
   revokeApplicationRequestSchema,
   updateMyProfileRequestSchema,
+  uploadBannerResponseSchema,
   whatsappPhoneSchema,
 } from '../index.js';
 
@@ -310,5 +313,43 @@ describe('@hueso/shared contracts', () => {
       minRating: 4.5,
       sort: 'rating',
     });
+  });
+
+  it('validates optional cover banner contracts on profile schemas', () => {
+    expect(
+      uploadBannerResponseSchema.safeParse({
+        bannerUrl: 'https://res.cloudinary.com/demo/image/upload/hueso/banners/sample.jpg',
+      }).success,
+    ).toBe(true);
+    expect(uploadBannerResponseSchema.safeParse({ bannerUrl: 'not-a-url' }).success).toBe(false);
+
+    const basePublic = {
+      id: '11111111-1111-4111-8111-111111111111',
+      userId: '22222222-2222-4222-8222-222222222222',
+      displayName: 'Daniel Camacho',
+      avatarUrl: null,
+      bannerUrl: null,
+      location: null,
+      bio: null,
+      yearsExperience: 0,
+      ownsInstrument: true,
+      ownsTransportation: false,
+      isVerified: false,
+      isProfileComplete: false,
+      instruments: [],
+      genres: [],
+      portfolioLinks: [],
+      averageRating: null,
+      reviewsCount: 0,
+    };
+
+    expect(publicProfileSchema.safeParse(basePublic).success).toBe(true);
+    expect(
+      publicMusicianProfileSchema.safeParse({
+        ...basePublic,
+        bannerUrl: 'https://res.cloudinary.com/demo/image/upload/hueso/banners/stage.jpg',
+        completedGigsCount: 3,
+      }).success,
+    ).toBe(true);
   });
 });

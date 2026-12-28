@@ -5,8 +5,20 @@ import {
   REVIEW_TAG_LABELS,
 } from '@hueso/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Image,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import stageHero from '../../../assets/images/stage-hero.jpg';
 import {
   AvailabilityCalendar,
   formatShortSpanishDate,
@@ -31,7 +43,14 @@ import {
 } from '../../../src/lib/query-hooks';
 import { getPlatformIcon } from '../../../src/lib/status-ui';
 import { useTheme } from '../../../src/theme/theme-context';
-import { contentWidths, radii, spacing, tabularNums, typography } from '../../../src/theme/tokens';
+import {
+  breakpoints,
+  contentWidths,
+  radii,
+  spacing,
+  tabularNums,
+  typography,
+} from '../../../src/theme/tokens';
 
 function extractHost(url: string): string {
   try {
@@ -41,15 +60,49 @@ function extractHost(url: string): string {
   }
 }
 
+async function copyTextWeb(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below
+    }
+  }
+  if (typeof document !== 'undefined') {
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return copied;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 export default function PublicMusicianProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const userId = typeof id === 'string' ? id : '';
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= breakpoints.desktop;
   const { user } = useAuth();
   const { colors } = useTheme();
 
   const [calendarMonth, setCalendarMonth] = useState(getCurrentYearMonth());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [bannerFailed, setBannerFailed] = useState(false);
+  const [copiedNotice, setCopiedNotice] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const profileQuery = usePublicMusicianProfileQuery(userId);
   const calendarQuery = useMusicianCalendarQuery(userId, calendarMonth);
@@ -57,11 +110,85 @@ export default function PublicMusicianProfileScreen() {
   const profile = profileQuery.data;
   const isOwnProfile = Boolean(user && userId && user.userId === userId);
 
+  useEffect(() => {
+    setBannerFailed(false);
+  }, [profile?.bannerUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleGoBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)');
+    }
+  };
+
+  const showCopiedFeedback = () => {
+    setCopiedNotice(true);
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = setTimeout(() => {
+      setCopiedNotice(false);
+    }, 2500);
+  };
+
+  const handleShare = async () => {
+    if (!profile) {
+      return;
+    }
+    const shareUrl =
+      Platform.OS === 'web' && typeof window !== 'undefined'
+        ? window.location.href
+        : `https://hueso-mx.netlify.app/musician/${userId}`;
+
+    if (Platform.OS === 'web') {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: `${profile.displayName} · Hueso`,
+            text: `Consulta el perfil y disponibilidad de ${profile.displayName} en Hueso.`,
+            url: shareUrl,
+          });
+          return;
+        } catch (err) {
+          const errName = err && typeof err === 'object' && 'name' in err ? String(err.name) : '';
+          if (errName === 'AbortError') {
+            return;
+          }
+          // Fall back to clipboard copy
+        }
+      }
+      const copied = await copyTextWeb(shareUrl);
+      if (copied) {
+        showCopiedFeedback();
+      }
+      return;
+    }
+
+    try {
+      await Share.share({
+        title: `${profile.displayName} · Hueso`,
+        message: `${profile.displayName} en Hueso · ${shareUrl}`,
+        url: shareUrl,
+      });
+    } catch {
+      // Ignore canceled share sheet
+    }
+  };
+
   if (profileQuery.isLoading) {
     return (
       <ResponsiveShell activeTab="index">
         <ScreenContainer maxWidth={contentWidths.detail}>
-          <View style={styles.padding}>
+          <View style={styles.loadingWrap}>
             <GigCardSkeleton />
             <GigCardSkeleton />
           </View>
@@ -74,8 +201,8 @@ export default function PublicMusicianProfileScreen() {
     return (
       <ResponsiveShell activeTab="index">
         <ScreenContainer maxWidth={contentWidths.detail}>
-          <View style={[styles.topBar, { borderBottomColor: colors.border }]}>
-            <Pressable onPress={() => router.back()} style={styles.backBtn}>
+          <View style={[styles.notFoundTopBar, { borderBottomColor: colors.border }]}>
+            <Pressable onPress={handleGoBack} style={styles.backBtn}>
               <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
               <Text style={[styles.backText, { color: colors.textPrimary }]}>Volver</Text>
             </Pressable>
@@ -85,17 +212,33 @@ export default function PublicMusicianProfileScreen() {
             title="No encontramos a este músico"
             description="El perfil puede no existir o ya no estar disponible."
             actionLabel="Volver"
-            onAction={() => router.back()}
+            onAction={handleGoBack}
           />
         </ScreenContainer>
       </ResponsiveShell>
     );
   }
 
-  const instrumentLine =
-    profile.instruments.length > 0
-      ? profile.instruments.map((item) => item.instrument.name).join(' · ')
-      : 'Músico en Hueso';
+  const primaryInstrument =
+    profile.instruments.find((item) => item.isPrimary) ?? profile.instruments[0] ?? null;
+  const subtitleText = primaryInstrument
+    ? `${primaryInstrument.instrument.name} · ${PROFICIENCY_LEVEL_LABELS[primaryInstrument.proficiencyLevel]}`
+    : 'Músico en Hueso';
+
+  const sortedInstruments = [...profile.instruments].sort((a, b) =>
+    a.isPrimary === b.isPrimary ? 0 : a.isPrimary ? -1 : 1,
+  );
+  const bioText = profile.bio?.trim() ?? '';
+  const hasAnySpecialtyContent =
+    sortedInstruments.length > 0 || profile.genres.length > 0 || profile.portfolioLinks.length > 0;
+  const showCustomBanner = Boolean(profile.bannerUrl && profile.bannerUrl.trim() && !bannerFailed);
+
+  const displayedAverageRating = reviewsQuery.data?.averageRating ?? profile.averageRating;
+  const displayedReviewsCount = reviewsQuery.data?.reviewsCount ?? profile.reviewsCount;
+  const reviewsList = reviewsQuery.data?.reviews ?? [];
+
+  const heroHeight = 224 + (isDesktop ? 0 : insets.top);
+  const floatingTop = (isDesktop ? spacing.md : Math.max(insets.top, spacing.md)) + 4;
 
   const handleOpenRequest = () => {
     const dateParam = selectedDate ? `?date=${selectedDate}` : '';
@@ -104,39 +247,151 @@ export default function PublicMusicianProfileScreen() {
 
   return (
     <ResponsiveShell activeTab="index">
-      <ScreenContainer maxWidth={contentWidths.detail}>
-        <View style={[styles.topBar, { borderBottomColor: colors.border }]}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
-            <Text style={[styles.backText, { color: colors.textPrimary }]}>Perfil de músico</Text>
-          </Pressable>
-        </View>
+      <ScreenContainer maxWidth={contentWidths.detail} edges={['left', 'right']}>
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={[
+            styles.scrollContent,
+            !isOwnProfile && styles.scrollContentWithCta,
+          ]}
+        >
+          {/* Photographic Stage Banner + Floating Controls */}
+          <View
+            style={[
+              styles.heroBanner,
+              { height: heroHeight },
+              isDesktop && styles.heroBannerDesktop,
+            ]}
+          >
+            <Image
+              source={showCustomBanner ? { uri: profile.bannerUrl! } : stageHero}
+              style={styles.heroImageFill}
+              resizeMode="cover"
+              onError={() => {
+                if (showCustomBanner) {
+                  setBannerFailed(true);
+                }
+              }}
+            />
 
-        <ScrollView contentContainerStyle={styles.scroll}>
-          {/* Atmospheric compact header */}
-          <Card style={styles.headerCard}>
-            <View style={styles.identityRow}>
-              <Avatar avatarUrl={profile.avatarUrl} displayName={profile.displayName} size="xl" />
-              <View style={styles.identityMeta}>
-                <View style={styles.nameRow}>
-                  <Text style={[styles.name, { color: colors.textPrimary }]}>
-                    {profile.displayName}
-                  </Text>
-                  {profile.isVerified ? (
-                    <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
-                  ) : null}
-                </View>
-                <Text style={[styles.instrumentsLine, { color: colors.textSecondary }]}>
-                  {instrumentLine}
-                </Text>
+            {/* Subtle top vignette for icon legibility */}
+            <View style={styles.topScrim} pointerEvents="none" />
+
+            {/* Smooth bottom gradient scrim merging into screen bg */}
+            {Platform.OS === 'web' ? (
+              <View
+                style={
+                  {
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 108,
+                    backgroundImage: `linear-gradient(to bottom, ${colors.bg}00 0%, ${colors.bg}33 44%, ${colors.bg}B8 78%, ${colors.bg} 100%)`,
+                  } as object
+                }
+                pointerEvents="none"
+              />
+            ) : (
+              <>
+                <View
+                  style={[
+                    styles.fadeBand,
+                    { bottom: 72, backgroundColor: colors.bg, opacity: 0.14 },
+                  ]}
+                  pointerEvents="none"
+                />
+                <View
+                  style={[
+                    styles.fadeBand,
+                    { bottom: 48, backgroundColor: colors.bg, opacity: 0.34 },
+                  ]}
+                  pointerEvents="none"
+                />
+                <View
+                  style={[
+                    styles.fadeBand,
+                    { bottom: 24, backgroundColor: colors.bg, opacity: 0.62 },
+                  ]}
+                  pointerEvents="none"
+                />
+                <View
+                  style={[styles.fadeBand, { bottom: 0, backgroundColor: colors.bg, opacity: 0.9 }]}
+                  pointerEvents="none"
+                />
+              </>
+            )}
+
+            {/* Floating translucent circular controls */}
+            <View style={[styles.floatingControls, { top: floatingTop }]}>
+              <Pressable
+                onPress={handleGoBack}
+                accessibilityRole="button"
+                accessibilityLabel="Volver"
+                style={({ pressed }) => [styles.circleBtn, pressed && styles.circleBtnPressed]}
+              >
+                <Ionicons name="arrow-back" size={20} color="#F5F2EB" />
+              </Pressable>
+
+              <View style={styles.rightControlsWrap}>
+                {copiedNotice ? (
+                  <View style={styles.copiedPill}>
+                    <Ionicons name="checkmark-circle" size={13} color="#4ADE80" />
+                    <Text style={styles.copiedText}>Enlace copiado</Text>
+                  </View>
+                ) : null}
+                <Pressable
+                  onPress={() => void handleShare()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Compartir perfil"
+                  style={({ pressed }) => [styles.circleBtn, pressed && styles.circleBtnPressed]}
+                >
+                  <Ionicons name="share-social-outline" size={19} color="#F5F2EB" />
+                </Pressable>
               </View>
             </View>
+          </View>
 
-            <View style={[styles.factsRow, { borderTopColor: colors.border }]}>
+          {/* Overlapping Rounded Sheet */}
+          <View style={[styles.sheet, { backgroundColor: colors.bg }]}>
+            <View
+              style={[styles.grabHandle, { backgroundColor: colors.borderStrong }]}
+              pointerEvents="none"
+            />
+
+            {/* Circular Avatar Cutout + Right-aligned Stacked Rating */}
+            <View style={styles.avatarRow}>
+              <View style={[styles.avatarCutout, { backgroundColor: colors.bg }]}>
+                <Avatar avatarUrl={profile.avatarUrl} displayName={profile.displayName} size="xl" />
+              </View>
+
+              <RatingBadge
+                averageRating={displayedAverageRating}
+                reviewsCount={displayedReviewsCount}
+                variant="stacked"
+                style={styles.headerRating}
+              />
+            </View>
+
+            {/* Name + Primary Instrument Subtitle */}
+            <View style={styles.identityBlock}>
+              <View style={styles.nameRow}>
+                <Text style={[styles.displayName, { color: colors.textPrimary }]}>
+                  {profile.displayName}
+                </Text>
+                {profile.isVerified ? (
+                  <Ionicons name="checkmark-circle" size={20} color={colors.accent} />
+                ) : null}
+              </View>
+              <Text style={[styles.subtitleText, { color: colors.accent }]}>{subtitleText}</Text>
+            </View>
+
+            {/* Compact Metadata Pills */}
+            <View style={styles.metaPillsRow}>
               <View
                 style={[
                   styles.locationPill,
-                  { backgroundColor: colors.innerCard, borderColor: colors.border },
+                  { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
               >
                 <Ionicons name="location-outline" size={14} color={colors.accent} />
@@ -150,235 +405,235 @@ export default function PublicMusicianProfileScreen() {
                 </Text>
               </View>
 
-              <Badge
-                label={`${profile.yearsExperience} ${profile.yearsExperience === 1 ? 'año exp.' : 'años exp.'}`}
-                tone="neutral"
-              />
-              <RatingBadge
-                averageRating={profile.averageRating}
-                reviewsCount={profile.reviewsCount}
-              />
+              {profile.ownsInstrument ? (
+                <Badge label="Instrumento propio" tone="neutral" style={styles.metaBadge} />
+              ) : null}
+              {profile.ownsTransportation ? (
+                <Badge label="Transporte propio" tone="neutral" style={styles.metaBadge} />
+              ) : null}
+              {profile.yearsExperience > 0 ? (
+                <Badge
+                  label={`${profile.yearsExperience} ${profile.yearsExperience === 1 ? 'año exp.' : 'años exp.'}`}
+                  tone="neutral"
+                  style={styles.metaBadge}
+                />
+              ) : null}
               {profile.completedGigsCount > 0 ? (
                 <Badge
                   label={`${profile.completedGigsCount} ${profile.completedGigsCount === 1 ? 'hueso cubierto' : 'huesos cubiertos'}`}
                   tone="success"
                   showDot
+                  style={styles.metaBadge}
                 />
-              ) : null}
-              {profile.ownsInstrument ? <Badge label="Instrumento propio" tone="neutral" /> : null}
-              {profile.ownsTransportation ? (
-                <Badge label="Transporte propio" tone="neutral" />
               ) : null}
             </View>
-          </Card>
 
-          {/* Sobre mí */}
-          <Card style={styles.sectionCard}>
-            <SectionHeading title="Sobre mí" />
-            <Text
-              style={[styles.bioText, { color: profile.bio ? colors.textSoft : colors.textMuted }]}
-            >
-              {profile.bio ?? 'Este músico aún no ha agregado una semblanza.'}
-            </Text>
-          </Card>
-
-          {/* Instrumentos y experiencia */}
-          <Card style={styles.sectionCard}>
-            <SectionHeading title="Instrumentos y experiencia" />
-            {profile.instruments.length === 0 ? (
-              <Text style={[styles.caption, { color: colors.textMuted }]}>
-                Sin instrumentos registrados.
-              </Text>
-            ) : (
-              <View style={styles.rowsStack}>
-                {profile.instruments.map((item) => (
-                  <View
-                    key={item.instrument.id}
-                    style={[
-                      styles.innerRow,
-                      { backgroundColor: colors.innerCard, borderColor: colors.border },
-                    ]}
-                  >
-                    <View style={styles.instNameWrap}>
-                      <Badge
-                        label={item.isPrimary ? `${item.instrument.name} ★` : item.instrument.name}
-                        tone="instrument"
-                      />
-                    </View>
-                    <Badge label={PROFICIENCY_LEVEL_LABELS[item.proficiencyLevel]} tone="neutral" />
-                  </View>
-                ))}
+            {/* Action-First Sections */}
+            <View style={styles.sectionsStack}>
+              {/* 1. Disponibilidad */}
+              <View style={styles.sectionBlock}>
+                <SectionHeading title="Disponibilidad" accentColor="emerald" />
+                <Card style={styles.calendarCard}>
+                  <AvailabilityCalendar
+                    mode="public"
+                    month={calendarMonth}
+                    onChangeMonth={setCalendarMonth}
+                    days={calendarQuery.data?.days ?? []}
+                    isLoading={calendarQuery.isLoading}
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                  />
+                </Card>
               </View>
-            )}
-          </Card>
 
-          {/* Disponibilidad (Calendario público privado-seguro) */}
-          <Card style={styles.sectionCard}>
-            <SectionHeading title="Disponibilidad" accentColor="emerald" />
-            <AvailabilityCalendar
-              mode="public"
-              month={calendarMonth}
-              onChangeMonth={setCalendarMonth}
-              days={calendarQuery.data?.days ?? []}
-              isLoading={calendarQuery.isLoading}
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-            />
-          </Card>
+              {/* 2. Sobre mí (hidden entirely when bio is empty/null) */}
+              {bioText.length > 0 ? (
+                <View style={styles.sectionBlock}>
+                  <SectionHeading title="Sobre mí" />
+                  <Card style={styles.sectionCard}>
+                    <Text style={[styles.bioText, { color: colors.textSoft }]}>{bioText}</Text>
+                  </Card>
+                </View>
+              ) : null}
 
-          {/* Géneros musicales */}
-          <Card style={styles.sectionCard}>
-            <SectionHeading title="Géneros musicales" />
-            {profile.genres.length === 0 ? (
-              <Text style={[styles.caption, { color: colors.textMuted }]}>
-                Sin géneros registrados.
-              </Text>
-            ) : (
-              <View style={styles.tagsWrap}>
-                {profile.genres.map((genre) => (
-                  <Badge key={genre.id} label={genre.name} tone="neutral" />
-                ))}
-              </View>
-            )}
-          </Card>
-
-          {/* Portafolio y redes */}
-          <Card style={styles.sectionCard}>
-            <SectionHeading title="Portafolio y redes" />
-            {profile.portfolioLinks.length === 0 ? (
-              <Text style={[styles.caption, { color: colors.textMuted }]}>
-                Este músico aún no ha agregado enlaces de audio, video o redes.
-              </Text>
-            ) : (
-              <View style={styles.rowsStack}>
-                {profile.portfolioLinks.map((link) => (
-                  <Pressable
-                    key={link.id}
-                    onPress={() => void openExternalUrl(link.url)}
-                    style={({ pressed }) => [
-                      styles.linkRow,
-                      { backgroundColor: colors.innerCard, borderColor: colors.border },
-                      pressed && { borderColor: colors.accent },
-                    ]}
-                  >
-                    <Ionicons
-                      name={getPlatformIcon(link.platform)}
-                      size={20}
-                      color={colors.accent}
-                    />
-                    <View style={styles.linkMeta}>
-                      <Text style={[styles.linkLabel, { color: colors.textPrimary }]}>
-                        {link.label || PORTFOLIO_PLATFORM_LABELS[link.platform]}
-                      </Text>
-                      <Text
-                        style={[styles.linkHost, { color: colors.textMuted }]}
-                        numberOfLines={1}
-                      >
-                        {PORTFOLIO_PLATFORM_LABELS[link.platform]} · {extractHost(link.url)}
-                      </Text>
-                    </View>
-                    <Ionicons name="open-outline" size={16} color={colors.textSecondary} />
-                  </Pressable>
-                ))}
-              </View>
-            )}
-          </Card>
-
-          {/* Reseñas y calificaciones */}
-          <Card style={styles.sectionCard}>
-            <SectionHeading
-              title="Reseñas y calificaciones"
-              right={
-                <RatingBadge
-                  averageRating={reviewsQuery.data?.averageRating ?? profile.averageRating}
-                  reviewsCount={reviewsQuery.data?.reviewsCount ?? profile.reviewsCount}
-                  compact
-                />
-              }
-            />
-            {(reviewsQuery.data?.reviews.length ?? 0) === 0 ? (
-              <EmptyState
-                icon="star-outline"
-                title="Aún sin reseñas verificadas"
-                description="Las reseñas aparecen solo después de completar un hueso o solicitud directa confirmada."
-              />
-            ) : (
-              <View style={styles.rowsStack}>
-                {reviewsQuery.data?.reviews.map((rev) => (
-                  <View
-                    key={rev.id}
-                    style={[
-                      styles.reviewCard,
-                      { backgroundColor: colors.innerCard, borderColor: colors.border },
-                    ]}
-                  >
-                    <View style={styles.reviewHeaderRow}>
-                      <Pressable
-                        onPress={() => router.push(`/musician/${rev.reviewer.userId}`)}
-                        style={styles.reviewerIdentity}
-                      >
-                        <Avatar
-                          avatarUrl={rev.reviewer.avatarUrl}
-                          displayName={rev.reviewer.displayName}
-                          size="sm"
-                        />
-                        <View style={styles.flex}>
-                          <Text
-                            style={[styles.linkLabel, { color: colors.textPrimary }]}
-                            numberOfLines={1}
-                          >
-                            {rev.reviewer.displayName}
-                          </Text>
-                          <Text
-                            style={[styles.linkHost, { color: colors.textMuted }]}
-                            numberOfLines={1}
-                          >
-                            {formatGigDate(rev.createdAt.slice(0, 10))}
-                          </Text>
+              {/* 3. Instrumentos y especialidad */}
+              <View style={styles.sectionBlock}>
+                <SectionHeading title="Instrumentos y especialidad" />
+                <Card style={styles.sectionCard}>
+                  {!hasAnySpecialtyContent ? (
+                    <Text style={[styles.caption, { color: colors.textMuted }]}>
+                      Este músico aún no ha registrado instrumentos ni géneros.
+                    </Text>
+                  ) : (
+                    <>
+                      {sortedInstruments.length > 0 ? (
+                        <View style={styles.tagsWrap}>
+                          {sortedInstruments.map((item) => (
+                            <Badge
+                              key={item.instrument.id}
+                              label={`${item.instrument.name}${item.isPrimary ? ' ★' : ''} · ${PROFICIENCY_LEVEL_LABELS[item.proficiencyLevel]}`}
+                              tone="instrument"
+                            />
+                          ))}
                         </View>
-                      </Pressable>
-                      <View style={styles.starsMiniRow}>
-                        {[1, 2, 3, 4, 5].map((s) => (
-                          <Ionicons
-                            key={s}
-                            name={s <= rev.rating ? 'star' : 'star-outline'}
-                            size={13}
-                            color={s <= rev.rating ? colors.accent : colors.borderStrong}
-                          />
-                        ))}
-                      </View>
-                    </View>
+                      ) : null}
 
-                    <View style={styles.tagsWrap}>
-                      <Badge label={rev.contextLabel} tone="success" showDot />
-                      {rev.tags.map((tag) => (
-                        <Badge key={tag} label={REVIEW_TAG_LABELS[tag]} tone="neutral" />
-                      ))}
-                    </View>
+                      {profile.genres.length > 0 ? (
+                        <View style={styles.tagsWrap}>
+                          {profile.genres.map((genre) => (
+                            <Badge key={genre.id} label={genre.name} tone="neutral" />
+                          ))}
+                        </View>
+                      ) : null}
 
-                    {rev.comment ? (
-                      <Text style={[styles.bioText, { color: colors.textSoft }]}>
-                        “{rev.comment}”
-                      </Text>
-                    ) : null}
-                  </View>
-                ))}
+                      {profile.portfolioLinks.length > 0 ? (
+                        <View style={styles.linksStack}>
+                          {profile.portfolioLinks.map((link) => (
+                            <Pressable
+                              key={link.id}
+                              onPress={() => void openExternalUrl(link.url)}
+                              style={({ pressed }) => [
+                                styles.linkRow,
+                                { backgroundColor: colors.innerCard, borderColor: colors.border },
+                                pressed && { borderColor: colors.accent },
+                              ]}
+                            >
+                              <Ionicons
+                                name={getPlatformIcon(link.platform)}
+                                size={19}
+                                color={colors.accent}
+                              />
+                              <View style={styles.linkMeta}>
+                                <Text
+                                  style={[styles.linkLabel, { color: colors.textPrimary }]}
+                                  numberOfLines={1}
+                                >
+                                  {link.label || PORTFOLIO_PLATFORM_LABELS[link.platform]}
+                                </Text>
+                                <Text
+                                  style={[styles.linkHost, { color: colors.textMuted }]}
+                                  numberOfLines={1}
+                                >
+                                  {PORTFOLIO_PLATFORM_LABELS[link.platform]} ·{' '}
+                                  {extractHost(link.url)}
+                                </Text>
+                              </View>
+                              <Ionicons
+                                name="open-outline"
+                                size={16}
+                                color={colors.textSecondary}
+                              />
+                            </Pressable>
+                          ))}
+                        </View>
+                      ) : null}
+                    </>
+                  )}
+                </Card>
               </View>
-            )}
-          </Card>
 
-          {/* Privacy reassurance note */}
-          <View
-            style={[
-              styles.privacyBar,
-              { backgroundColor: colors.innerCard, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="lock-closed-outline" size={15} color={colors.accent} />
-            <Text style={[styles.caption, { color: colors.textSecondary, flex: 1 }]}>
-              Por privacidad, el WhatsApp y correo de cada músico solo se comparten al confirmar un
-              hueso o solicitud directa.
-            </Text>
+              {/* 4. Reseñas verificadas */}
+              <View style={styles.sectionBlock}>
+                <SectionHeading
+                  title="Reseñas verificadas"
+                  right={
+                    <RatingBadge
+                      averageRating={displayedAverageRating}
+                      reviewsCount={displayedReviewsCount}
+                      compact
+                    />
+                  }
+                />
+                {reviewsList.length === 0 ? (
+                  <Card style={styles.compactEmptyReviewCard}>
+                    <Ionicons name="star-outline" size={18} color={colors.textMuted} />
+                    <Text style={[styles.caption, styles.flex, { color: colors.textSecondary }]}>
+                      Aún sin reseñas verificadas — aparecen al completar un hueso o solicitud
+                      directa confirmada.
+                    </Text>
+                  </Card>
+                ) : (
+                  <View style={styles.linksStack}>
+                    {reviewsList.map((rev) => (
+                      <View
+                        key={rev.id}
+                        style={[
+                          styles.reviewCard,
+                          { backgroundColor: colors.card, borderColor: colors.border },
+                        ]}
+                      >
+                        <View style={styles.reviewHeaderRow}>
+                          <Pressable
+                            onPress={() => router.push(`/musician/${rev.reviewer.userId}`)}
+                            style={styles.reviewerIdentity}
+                          >
+                            <Avatar
+                              avatarUrl={rev.reviewer.avatarUrl}
+                              displayName={rev.reviewer.displayName}
+                              size="sm"
+                            />
+                            <View style={styles.flex}>
+                              <Text
+                                style={[styles.linkLabel, { color: colors.textPrimary }]}
+                                numberOfLines={1}
+                              >
+                                {rev.reviewer.displayName}
+                              </Text>
+                              <Text
+                                style={[styles.linkHost, { color: colors.textMuted }]}
+                                numberOfLines={1}
+                              >
+                                {rev.contextLabel}
+                              </Text>
+                            </View>
+                          </Pressable>
+                          <View style={styles.starsMiniRow}>
+                            <Ionicons name="star" size={13} color={colors.accent} />
+                            <Text
+                              style={[styles.reviewScore, tabularNums, { color: colors.accent }]}
+                            >
+                              {rev.rating.toFixed(1)}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {rev.tags.length > 0 ? (
+                          <View style={styles.tagsWrap}>
+                            {rev.tags.map((tag) => (
+                              <Badge key={tag} label={REVIEW_TAG_LABELS[tag]} tone="neutral" />
+                            ))}
+                          </View>
+                        ) : null}
+
+                        {rev.comment ? (
+                          <Text style={[styles.bioText, { color: colors.textSoft }]}>
+                            “{rev.comment}”
+                          </Text>
+                        ) : null}
+
+                        <Text style={[styles.reviewDate, tabularNums, { color: colors.textMuted }]}>
+                          {formatGigDate(rev.createdAt.slice(0, 10)).toUpperCase()}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+
+              {/* Privacy reassurance note */}
+              <View
+                style={[
+                  styles.privacyBar,
+                  { backgroundColor: colors.innerCard, borderColor: colors.border },
+                ]}
+              >
+                <Ionicons name="lock-closed-outline" size={15} color={colors.accent} />
+                <Text style={[styles.caption, styles.flex, { color: colors.textSecondary }]}>
+                  Por privacidad, el WhatsApp y correo de cada músico solo se comparten al confirmar
+                  un hueso o solicitud directa.
+                </Text>
+              </View>
+            </View>
           </View>
         </ScrollView>
 
@@ -386,14 +641,18 @@ export default function PublicMusicianProfileScreen() {
           <View
             style={[
               styles.bottomCtaBar,
-              { backgroundColor: colors.innerCard, borderTopColor: colors.border },
+              {
+                backgroundColor: colors.bg,
+                borderTopColor: colors.border,
+                paddingBottom: Math.max(insets.bottom, spacing.md),
+              },
             ]}
           >
             <Button
               title={
                 selectedDate
-                  ? `Solicitar para el ${formatShortSpanishDate(selectedDate)}`
-                  : 'Enviar solicitud directa'
+                  ? `Enviar solicitud para el ${formatShortSpanishDate(selectedDate)}`
+                  : 'Enviar solicitud'
               }
               icon="paper-plane-outline"
               onPress={handleOpenRequest}
@@ -406,11 +665,12 @@ export default function PublicMusicianProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  padding: {
+  flex: { flex: 1 },
+  loadingWrap: {
     padding: spacing.lg,
     gap: spacing.md,
   },
-  topBar: {
+  notFoundTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
@@ -425,56 +685,172 @@ const styles = StyleSheet.create({
   backText: {
     ...typography.h3,
   },
-  scroll: {
-    padding: spacing.lg,
-    gap: spacing.md,
-    paddingBottom: spacing.xxl + 24,
+  scrollContent: {
+    paddingBottom: spacing.xxl + 16,
   },
-  headerCard: {
-    gap: spacing.md,
+  scrollContentWithCta: {
+    paddingBottom: spacing.xxl,
   },
-  identityRow: {
+  heroBanner: {
+    width: '100%',
+    position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: '#11100F',
+  },
+  heroBannerDesktop: {
+    marginTop: spacing.md,
+    borderTopLeftRadius: radii.lg,
+    borderTopRightRadius: radii.lg,
+  },
+  heroImageFill: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+  },
+  topScrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 92,
+    backgroundColor: 'rgba(17, 16, 15, 0.34)',
+  },
+  fadeBand: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 36,
+  },
+  floatingControls: {
+    position: 'absolute',
+    left: spacing.lg,
+    right: spacing.lg,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 4,
+  },
+  rightControlsWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  circleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(17, 16, 15, 0.56)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 242, 235, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  circleBtnPressed: {
+    opacity: 0.78,
+  },
+  copiedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(17, 16, 15, 0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(74, 222, 128, 0.35)',
+  },
+  copiedText: {
+    ...typography.micro,
+    letterSpacing: 0,
+    color: '#F5F2EB',
+  },
+  sheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    marginTop: -24,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.lg,
+    overflow: 'visible',
+    zIndex: 2,
+  },
+  grabHandle: {
+    position: 'absolute',
+    top: 10,
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+  },
+  avatarRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    marginTop: -42,
+    marginBottom: spacing.sm,
     gap: spacing.md,
   },
-  identityMeta: {
-    flex: 1,
-    gap: 4,
-    minWidth: 0,
+  avatarCutout: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 4,
+  },
+  headerRating: {
+    paddingBottom: 6,
+  },
+  identityBlock: {
+    gap: 3,
   },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: spacing.xs + 2,
   },
-  name: {
-    ...typography.h2,
+  displayName: {
+    ...typography.h1,
     flexShrink: 1,
   },
-  instrumentsLine: {
-    ...typography.caption,
+  subtitleText: {
+    ...typography.bodyMedium,
   },
-  factsRow: {
+  metaPillsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.xs,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
+    gap: spacing.xs + 2,
+    marginTop: spacing.md,
   },
   locationPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: spacing.sm + 2,
-    paddingVertical: spacing.xs,
+    paddingVertical: spacing.xs + 1,
     borderRadius: radii.full,
     borderWidth: 1,
   },
   locationPillText: {
     ...typography.micro,
     letterSpacing: 0,
+  },
+  metaBadge: {
+    paddingVertical: spacing.xs + 1,
+  },
+  sectionsStack: {
+    marginTop: spacing.xl,
+    gap: spacing.xl,
+  },
+  sectionBlock: {
+    gap: spacing.md,
+  },
+  calendarCard: {
+    padding: spacing.md,
   },
   sectionCard: {
     gap: spacing.md,
@@ -484,28 +860,14 @@ const styles = StyleSheet.create({
   },
   caption: {
     ...typography.caption,
-    ...tabularNums,
-  },
-  rowsStack: {
-    gap: spacing.xs + 2,
-  },
-  innerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radii.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  instNameWrap: {
-    flex: 1,
   },
   tagsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.xs,
+    gap: spacing.xs + 2,
+  },
+  linksStack: {
+    gap: spacing.sm,
   },
   linkRow: {
     flexDirection: 'row',
@@ -528,23 +890,15 @@ const styles = StyleSheet.create({
     ...typography.micro,
     letterSpacing: 0,
   },
-  privacyBar: {
+  compactEmptyReviewCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radii.sm,
-    padding: spacing.md,
-  },
-  bottomCtaBar: {
-    borderTopWidth: 1,
-    paddingHorizontal: spacing.lg,
+    gap: spacing.sm + 2,
     paddingVertical: spacing.md,
   },
-  flex: { flex: 1 },
   reviewCard: {
     borderWidth: 1,
-    borderRadius: radii.md,
+    borderRadius: radii.card,
     padding: spacing.md,
     gap: spacing.sm,
   },
@@ -564,6 +918,27 @@ const styles = StyleSheet.create({
   starsMiniRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 4,
+    flexShrink: 0,
+  },
+  reviewScore: {
+    ...typography.captionStrong,
+  },
+  reviewDate: {
+    ...typography.micro,
+    letterSpacing: 0.4,
+  },
+  privacyBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radii.sm,
+    padding: spacing.md,
+  },
+  bottomCtaBar: {
+    borderTopWidth: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
   },
 });

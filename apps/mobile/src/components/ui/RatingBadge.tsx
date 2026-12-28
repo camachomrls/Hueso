@@ -9,6 +9,7 @@ interface RatingBadgeProps {
   reviewsCount: number | null | undefined;
   compact?: boolean;
   showNewLabel?: boolean;
+  variant?: 'inline' | 'stacked';
   style?: ViewStyle;
 }
 
@@ -17,6 +18,7 @@ export function RatingBadge({
   reviewsCount,
   compact = false,
   showNewLabel = false,
+  variant = 'inline',
   style,
 }: RatingBadgeProps) {
   const { colors } = useTheme();
@@ -36,9 +38,34 @@ export function RatingBadge({
   }
 
   const formatted = averageRating.toFixed(1);
-  const label = compact
-    ? `${formatted} (${count})`
-    : `${formatted} · ${count} ${count === 1 ? 'reseña' : 'reseñas'}`;
+  const reviewsLabel = `${count} ${count === 1 ? 'reseña' : 'reseñas'}`;
+
+  if (variant === 'stacked') {
+    return (
+      <View style={[styles.stackedWrap, style]}>
+        <View
+          style={[
+            styles.pill,
+            styles.stackedPill,
+            {
+              backgroundColor: colors.accentMuted,
+              borderColor: colors.instrumentBorder,
+            },
+          ]}
+        >
+          <Ionicons name="star" size={13} color={colors.accent} />
+          <Text style={[styles.stackedScore, tabularNums, { color: colors.accent }]}>
+            {formatted}
+          </Text>
+        </View>
+        <Text style={[styles.stackedCount, tabularNums, { color: colors.textSecondary }]}>
+          {reviewsLabel}
+        </Text>
+      </View>
+    );
+  }
+
+  const label = compact ? `${formatted} (${count})` : `${formatted} · ${reviewsLabel}`;
 
   return (
     <View
@@ -69,6 +96,25 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   text: {
+    ...typography.micro,
+    letterSpacing: 0,
+  },
+  stackedWrap: {
+    alignItems: 'flex-end',
+    gap: 4,
+    flexShrink: 0,
+  },
+  stackedPill: {
+    alignSelf: 'flex-end',
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 4,
+    gap: 5,
+  },
+  stackedScore: {
+    ...typography.captionStrong,
+    lineHeight: 16,
+  },
+  stackedCount: {
     ...typography.micro,
     letterSpacing: 0,
   },

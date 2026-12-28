@@ -4,6 +4,8 @@ import { AppError } from '../../domain/errors/app-error.js';
 import type {
   MediaStoragePort,
   UploadAvatarParams,
+  UploadBannerParams,
+  UploadMediaParams,
 } from '../../domain/ports/media-storage.port.js';
 
 export interface CloudinaryConfig {
@@ -17,14 +19,42 @@ interface CloudinaryUploadResponse {
   error?: { message?: string };
 }
 
+type MediaKind = 'avatar' | 'banner';
+
+const MEDIA_UPLOAD_CONFIG: Record<
+  MediaKind,
+  { folder: string; prefix: string; transformation: string; label: string }
+> = {
+  avatar: {
+    folder: 'hueso/avatars',
+    prefix: 'avatar',
+    transformation: 'c_fill,g_face,w_512,h_512,q_auto,f_auto',
+    label: 'tu foto de perfil',
+  },
+  banner: {
+    folder: 'hueso/banners',
+    prefix: 'banner',
+    transformation: 'c_fill,g_auto,w_1200,h_480,q_auto,f_auto',
+    label: 'tu foto de portada',
+  },
+};
+
 export class CloudinaryMediaStorage implements MediaStoragePort {
   constructor(private readonly config: CloudinaryConfig) {}
 
-  public async uploadAvatar(params: UploadAvatarParams): Promise<{ url: string }> {
+  public uploadAvatar(params: UploadAvatarParams): Promise<{ url: string }> {
+    return this.uploadImage('avatar', params);
+  }
+
+  public uploadBanner(params: UploadBannerParams): Promise<{ url: string }> {
+    return this.uploadImage('banner', params);
+  }
+
+  private async uploadImage(kind: MediaKind, params: UploadMediaParams): Promise<{ url: string }> {
+    const uploadCfg = MEDIA_UPLOAD_CONFIG[kind];
     const timestamp = Math.floor(Date.now() / 1000);
-    const folder = 'hueso/avatars';
-    const publicId = `avatar_${params.userId}_${timestamp}`;
-    const transformation = 'c_fill,g_face,w_512,h_512,q_auto,f_auto';
+    const { folder, transformation } = uploadCfg;
+    const publicId = `${uploadCfg.prefix}_${params.userId}_${timestamp}`;
 
     const paramsToSign: Record<string, string> = {
       folder,
@@ -72,8 +102,8 @@ export class CloudinaryMediaStorage implements MediaStoragePort {
         code: ERROR_CODES.INTERNAL_SERVER_ERROR,
         statusCode: 502,
         message: detail
-          ? `No pudimos subir tu foto a Cloudinary: ${detail}`
-          : 'No pudimos subir tu foto de perfil. Intenta nuevamente.',
+          ? `No pudimos subir ${uploadCfg.label} a Cloudinary: ${detail}`
+          : `No pudimos subir ${uploadCfg.label}. Intenta nuevamente.`,
       });
     }
 

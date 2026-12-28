@@ -53,6 +53,7 @@ import {
   type UpdateMyProfileRequest,
   type UpdateWeeklyAvailabilityRequest,
   type UploadAvatarResponse,
+  type UploadBannerResponse,
   type WeeklyAvailabilitySlotDto,
 } from '@hueso/shared';
 import { clearTokens, loadTokens, saveTokens } from './storage';
@@ -327,6 +328,12 @@ export const profilesApi = {
     apiRequest<MyProfileDto>('/api/v1/profiles/me', { method: 'PATCH', body }),
   uploadAvatar: (formData: FormData) =>
     apiUpload<UploadAvatarResponse>('/api/v1/profiles/me/avatar', formData),
+  uploadBanner: (formData: FormData) =>
+    apiUpload<UploadBannerResponse>('/api/v1/profiles/me/banner', formData),
+  deleteBanner: () =>
+    apiRequest<void>('/api/v1/profiles/me/banner', {
+      method: 'DELETE',
+    }),
   getPublic: (profileId: string) =>
     apiRequest<PublicProfileDto>(`/api/v1/profiles/${profileId}`, { auth: false }),
   updateWeeklyAvailability: (body: UpdateWeeklyAvailabilityRequest) =>

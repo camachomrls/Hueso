@@ -228,6 +228,7 @@ export async function hydratePublicProfilesMap(
       userId: row.profile.userId,
       displayName: row.profile.displayName,
       avatarUrl: row.profile.avatarUrl,
+      bannerUrl: row.profile.bannerUrl,
       location:
         row.municipality && row.state
           ? {

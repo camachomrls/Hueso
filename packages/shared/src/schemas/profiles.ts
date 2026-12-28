@@ -170,6 +170,11 @@ export const uploadAvatarResponseSchema = z.object({
 });
 export type UploadAvatarResponse = z.infer<typeof uploadAvatarResponseSchema>;
 
+export const uploadBannerResponseSchema = z.object({
+  bannerUrl: z.string().url(),
+});
+export type UploadBannerResponse = z.infer<typeof uploadBannerResponseSchema>;
+
 export const weeklyAvailabilitySlotSchema = z
   .object({
     dayOfWeek: z.number().int().min(1).max(7),
@@ -252,6 +257,7 @@ export const publicProfileSchema = z.object({
   userId: uuidSchema,
   displayName: z.string(),
   avatarUrl: z.string().nullable(),
+  bannerUrl: z.string().nullable(),
   location: profileLocationDtoSchema.nullable(),
   bio: z.string().nullable(),
   yearsExperience: z.number().int(),
