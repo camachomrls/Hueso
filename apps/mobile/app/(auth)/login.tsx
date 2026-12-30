@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { loginRequestSchema } from '@hueso/shared';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AuthStageShell } from '../../src/components/layout/AuthStageShell';
@@ -8,11 +8,14 @@ import { Button } from '../../src/components/ui/Button';
 import { Input } from '../../src/components/ui/Input';
 import { ApiClientError } from '../../src/lib/api-client';
 import { useAuth } from '../../src/lib/auth-context';
+import { sanitizeInternalRedirect } from '../../src/lib/redirect';
 import { useTheme } from '../../src/theme/theme-context';
 import { radii, spacing, typography } from '../../src/theme/tokens';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
+  const safeRedirect = sanitizeInternalRedirect(redirect);
   const { signIn } = useAuth();
   const { colors } = useTheme();
 
@@ -43,7 +46,7 @@ export default function LoginScreen() {
     setSubmitting(true);
     try {
       await signIn(parsed.data);
-      router.replace('/(tabs)');
+      router.replace((safeRedirect ?? '/(tabs)') as Href);
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
@@ -60,6 +63,7 @@ export default function LoginScreen() {
       mode="login"
       heading="Bienvenido de vuelta"
       subtitle="Entra para ver huesos disponibles y músicos en tu zona."
+      redirect={safeRedirect}
     >
       <View style={styles.form}>
         {errorMsg ? (

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { registerRequestSchema } from '@hueso/shared';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LocationPickerModal } from '../../src/components/LocationPickerModal';
@@ -10,11 +10,14 @@ import { Input } from '../../src/components/ui/Input';
 import { ApiClientError } from '../../src/lib/api-client';
 import { useAuth } from '../../src/lib/auth-context';
 import { formatMunicipalityShort } from '../../src/lib/format';
+import { sanitizeInternalRedirect } from '../../src/lib/redirect';
 import { useTheme } from '../../src/theme/theme-context';
 import { radii, spacing, typography } from '../../src/theme/tokens';
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
+  const safeRedirect = sanitizeInternalRedirect(redirect);
   const { signUp } = useAuth();
   const { colors } = useTheme();
 
@@ -60,7 +63,7 @@ export default function RegisterScreen() {
     setSubmitting(true);
     try {
       await signUp(parsed.data);
-      router.replace('/(tabs)');
+      router.replace((safeRedirect ?? '/(tabs)') as Href);
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
@@ -78,6 +81,7 @@ export default function RegisterScreen() {
         mode="register"
         heading="Únete a la escena"
         subtitle="Con una sola cuenta puedes cubrir suplencias y publicar huesos cuando te falte un músico."
+        redirect={safeRedirect}
       >
         <View style={styles.form}>
           {errorMsg ? (

@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, useSegments } from 'expo-router';
+import { usePathname, useRouter, useSegments, type Href } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../lib/auth-context';
 import { formatMunicipalityShort } from '../../lib/format';
 import { useMyProfileQuery } from '../../lib/query-hooks';
+import { buildAuthUrlWithRedirect } from '../../lib/redirect';
 import { useTheme } from '../../theme/theme-context';
 import { radii, spacing, typography } from '../../theme/tokens';
 import { Avatar } from '../ui/Avatar';
@@ -30,10 +31,72 @@ const NAV_ITEMS: Array<{
 
 export function DesktopSidebar({ activeTabOverride }: DesktopSidebarProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const segments = useSegments();
   const { user } = useAuth();
   const { data: myProfile } = useMyProfileQuery();
   const { colors, isDark, toggleQuickTheme } = useTheme();
+
+  if (!user) {
+    const loginHref = buildAuthUrlWithRedirect('/(auth)/login', pathname) as Href;
+    const registerHref = buildAuthUrlWithRedirect('/(auth)/register', pathname) as Href;
+
+    return (
+      <View
+        style={[
+          styles.sidebar,
+          {
+            backgroundColor: colors.sidebarBg,
+            borderRightColor: colors.border,
+          },
+        ]}
+      >
+        <View style={styles.topSection}>
+          <BrandWordmark size="md" subtitle="Red de músicos" />
+          <Text style={[styles.guestDescription, { color: colors.textSecondary }]}>
+            Encuentra músicos en vivo y coordina suplencias en México.
+          </Text>
+          <View style={styles.guestButtons}>
+            <Button
+              title="Iniciar sesión"
+              icon="log-in-outline"
+              variant="primary"
+              onPress={() => router.push(loginHref)}
+            />
+            <Button
+              title="Crear cuenta"
+              variant="secondary"
+              onPress={() => router.push(registerHref)}
+            />
+          </View>
+        </View>
+
+        <View style={[styles.footer, { borderTopColor: colors.border }]}>
+          <Pressable
+            onPress={toggleQuickTheme}
+            accessibilityLabel="Cambiar tema"
+            style={({ pressed }) => [
+              styles.themeToggleBtn,
+              {
+                backgroundColor: colors.chipBg,
+                borderColor: colors.border,
+              },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Ionicons
+              name={isDark ? 'sunny-outline' : 'moon-outline'}
+              size={16}
+              color={colors.textPrimary}
+            />
+            <Text style={[styles.themeToggleText, { color: colors.textPrimary }]}>
+              {isDark ? 'Tema Terracota (claro)' : 'Tema Escenario (oscuro)'}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   const segList: string[] = segments;
   const currentSegment = segList[1];
@@ -167,6 +230,12 @@ const styles = StyleSheet.create({
   },
   topSection: {
     gap: spacing.lg,
+  },
+  guestDescription: {
+    ...typography.caption,
+  },
+  guestButtons: {
+    gap: spacing.sm,
   },
   navList: {
     gap: spacing.xs,

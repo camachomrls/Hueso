@@ -5,7 +5,7 @@ import PlusJakartaSans600 from '../assets/fonts/PlusJakartaSans_600SemiBold.ttf'
 import PlusJakartaSans700 from '../assets/fonts/PlusJakartaSans_700Bold.ttf';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { Redirect, Stack, useSegments } from 'expo-router';
+import { Redirect, Stack, useGlobalSearchParams, useSegments, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
@@ -19,6 +19,7 @@ import {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BrandWordmark } from '../src/components/layout/BrandWordmark';
 import { AuthProvider, useAuth } from '../src/lib/auth-context';
+import { sanitizeInternalRedirect } from '../src/lib/redirect';
 import { ThemeProvider, useTheme } from '../src/theme/theme-context';
 import { breakpoints, spacing, typography } from '../src/theme/tokens';
 
@@ -27,6 +28,7 @@ function RootNavigator() {
   const { colors, isDark } = useTheme();
   const { width } = useWindowDimensions();
   const segments = useSegments();
+  const { redirect } = useGlobalSearchParams<{ redirect?: string }>();
 
   const [fontsLoaded, fontError] = useFonts({
     PlusJakartaSans_600SemiBold: PlusJakartaSans600,
@@ -39,6 +41,7 @@ function RootNavigator() {
   const segList: string[] = segments;
   const inAuthGroup = segList[0] === '(auth)';
   const inResetRoute = inAuthGroup && segList[1] === 'reset-password';
+  const isPublicMusicianProfile = segList[0] === 'musician' && segList[2] !== 'request';
   const usesDarkBackdrop = isDark || (inAuthGroup && width >= breakpoints.authSplit);
 
   if (isHydrating || (!fontsLoaded && !fontError)) {
@@ -54,12 +57,13 @@ function RootNavigator() {
     );
   }
 
-  if (!user && !inAuthGroup) {
+  if (!user && !inAuthGroup && !isPublicMusicianProfile) {
     return <Redirect href="/(auth)/login" />;
   }
 
   if (user && inAuthGroup && !inResetRoute) {
-    return <Redirect href="/(tabs)" />;
+    const safeRedirect = sanitizeInternalRedirect(redirect);
+    return <Redirect href={(safeRedirect ?? '/(tabs)') as Href} />;
   }
 
   return (

@@ -4,10 +4,11 @@ import {
   PROFICIENCY_LEVEL_LABELS,
   REVIEW_TAG_LABELS,
 } from '@hueso/shared';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Image,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -41,6 +42,7 @@ import {
   useMusicianReviewsQuery,
   usePublicMusicianProfileQuery,
 } from '../../../src/lib/query-hooks';
+import { buildAuthUrlWithRedirect } from '../../../src/lib/redirect';
 import { getPlatformIcon } from '../../../src/lib/status-ui';
 import { useTheme } from '../../../src/theme/theme-context';
 import {
@@ -102,6 +104,7 @@ export default function PublicMusicianProfileScreen() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [bannerFailed, setBannerFailed] = useState(false);
   const [copiedNotice, setCopiedNotice] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const profileQuery = usePublicMusicianProfileQuery(userId);
@@ -146,7 +149,7 @@ export default function PublicMusicianProfileScreen() {
     }
     const shareUrl =
       Platform.OS === 'web' && typeof window !== 'undefined'
-        ? window.location.href
+        ? `${window.location.origin}/musician/${userId}`
         : `https://hueso-mx.netlify.app/musician/${userId}`;
 
     if (Platform.OS === 'web') {
@@ -239,8 +242,16 @@ export default function PublicMusicianProfileScreen() {
 
   const heroHeight = 224 + (isDesktop ? 0 : insets.top);
   const floatingTop = (isDesktop ? spacing.md : Math.max(insets.top, spacing.md)) + 4;
+  const profilePath = `/musician/${userId}`;
+  const showGuestLoginPill = !user && !router.canGoBack();
+  const loginRedirectHref = buildAuthUrlWithRedirect('/(auth)/login', profilePath) as Href;
+  const registerRedirectHref = buildAuthUrlWithRedirect('/(auth)/register', profilePath) as Href;
 
   const handleOpenRequest = () => {
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
     const dateParam = selectedDate ? `?date=${selectedDate}` : '';
     router.push(`/musician/${userId}/request${dateParam}`);
   };
@@ -324,14 +335,26 @@ export default function PublicMusicianProfileScreen() {
 
             {/* Floating translucent circular controls */}
             <View style={[styles.floatingControls, { top: floatingTop }]}>
-              <Pressable
-                onPress={handleGoBack}
-                accessibilityRole="button"
-                accessibilityLabel="Volver"
-                style={({ pressed }) => [styles.circleBtn, pressed && styles.circleBtnPressed]}
-              >
-                <Ionicons name="arrow-back" size={20} color="#F5F2EB" />
-              </Pressable>
+              {showGuestLoginPill ? (
+                <Pressable
+                  onPress={() => router.push(loginRedirectHref)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Entrar a Hueso"
+                  style={({ pressed }) => [styles.guestPillBtn, pressed && styles.circleBtnPressed]}
+                >
+                  <Ionicons name="log-in-outline" size={16} color="#F5F2EB" />
+                  <Text style={styles.guestPillText}>Entrar a Hueso</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={handleGoBack}
+                  accessibilityRole="button"
+                  accessibilityLabel="Volver"
+                  style={({ pressed }) => [styles.circleBtn, pressed && styles.circleBtnPressed]}
+                >
+                  <Ionicons name="arrow-back" size={20} color="#F5F2EB" />
+                </Pressable>
+              )}
 
               <View style={styles.rightControlsWrap}>
                 {copiedNotice ? (
@@ -659,6 +682,65 @@ export default function PublicMusicianProfileScreen() {
             />
           </View>
         ) : null}
+
+        <Modal
+          visible={authModalOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setAuthModalOpen(false)}
+        >
+          <View style={styles.modalBackdrop}>
+            <View
+              style={[
+                styles.authModalCard,
+                { backgroundColor: colors.card, borderColor: colors.borderStrong },
+              ]}
+            >
+              <View
+                style={[
+                  styles.authModalIconWrap,
+                  { backgroundColor: colors.accentMuted, borderColor: colors.instrumentBorder },
+                ]}
+              >
+                <Ionicons name="paper-plane-outline" size={22} color={colors.accent} />
+              </View>
+
+              <Text style={[styles.authModalTitle, { color: colors.textPrimary }]}>
+                Inicia sesión para enviar tu solicitud
+              </Text>
+              <Text style={[styles.authModalBody, { color: colors.textSecondary }]}>
+                Crea una cuenta gratis o entra a Hueso para enviarle una solicitud directa a{' '}
+                {profile.displayName}
+                {selectedDate ? ` para el ${formatShortSpanishDate(selectedDate)}` : ''}. Tu
+                WhatsApp permanece privado hasta que acepte.
+              </Text>
+
+              <View style={styles.authModalActions}>
+                <Button
+                  title="Iniciar sesión"
+                  icon="log-in-outline"
+                  onPress={() => {
+                    setAuthModalOpen(false);
+                    router.push(loginRedirectHref);
+                  }}
+                />
+                <Button
+                  title="Crear cuenta gratis"
+                  variant="secondary"
+                  onPress={() => {
+                    setAuthModalOpen(false);
+                    router.push(registerRedirectHref);
+                  }}
+                />
+                <Button
+                  title="Seguir viendo el perfil"
+                  variant="ghost"
+                  onPress={() => setAuthModalOpen(false)}
+                />
+              </View>
+            </View>
+          </View>
+        </Modal>
       </ScreenContainer>
     </ResponsiveShell>
   );
@@ -751,6 +833,21 @@ const styles = StyleSheet.create({
   },
   circleBtnPressed: {
     opacity: 0.78,
+  },
+  guestPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: 20,
+    backgroundColor: 'rgba(17, 16, 15, 0.56)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 242, 235, 0.22)',
+  },
+  guestPillText: {
+    ...typography.captionStrong,
+    color: '#F5F2EB',
   },
   copiedPill: {
     flexDirection: 'row',
@@ -940,5 +1037,39 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(17, 16, 15, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.lg,
+  },
+  authModalCard: {
+    width: '100%',
+    maxWidth: 400,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  authModalIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+  },
+  authModalTitle: {
+    ...typography.h2,
+  },
+  authModalBody: {
+    ...typography.body,
+  },
+  authModalActions: {
+    gap: spacing.sm,
+    marginTop: spacing.xs,
   },
 });

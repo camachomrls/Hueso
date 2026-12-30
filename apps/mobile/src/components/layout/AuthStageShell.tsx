@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter, type Href } from 'expo-router';
 import React from 'react';
 import {
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,11 +12,13 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import stageHero from '../../../assets/images/stage-hero.jpg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { buildAuthUrlWithRedirect } from '../../lib/redirect';
 import { useTheme } from '../../theme/theme-context';
 import { breakpoints, contentWidths, fonts, radii, spacing, typography } from '../../theme/tokens';
 import { Badge } from '../ui/Badge';
 import { SegmentedControl } from '../ui/SegmentedControl';
+import { AuthHeroCarousel } from './AuthHeroCarousel';
 
 type AuthMode = 'login' | 'register' | 'recovery';
 
@@ -24,6 +26,7 @@ interface AuthStageShellProps {
   mode: AuthMode;
   heading: string;
   subtitle: string;
+  redirect?: string | null;
   children: React.ReactNode;
 }
 
@@ -49,8 +52,15 @@ function HuesoEmblem({ size = 56 }: { size?: number }) {
   );
 }
 
-export function AuthStageShell({ mode, heading, subtitle, children }: AuthStageShellProps) {
+export function AuthStageShell({
+  mode,
+  heading,
+  subtitle,
+  redirect,
+  children,
+}: AuthStageShellProps) {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { colors, isDark, toggleQuickTheme } = useTheme();
   const isSplitDesktop = width >= breakpoints.authSplit;
@@ -59,11 +69,8 @@ export function AuthStageShell({ mode, heading, subtitle, children }: AuthStageS
     if (next === mode) {
       return;
     }
-    if (next === 'login') {
-      router.replace('/(auth)/login');
-    } else {
-      router.replace('/(auth)/register');
-    }
+    const target = next === 'login' ? '/(auth)/login' : '/(auth)/register';
+    router.replace(buildAuthUrlWithRedirect(target, redirect) as Href);
   };
 
   if (isSplitDesktop) {
@@ -71,10 +78,13 @@ export function AuthStageShell({ mode, heading, subtitle, children }: AuthStageS
       <View style={[styles.splitRoot, { backgroundColor: colors.bg }]}>
         {/* Left 52% Stage Showcase */}
         <View style={[styles.heroPanel, { borderRightColor: colors.border }]}>
-          <Image source={stageHero} style={styles.heroImageFill} resizeMode="cover" />
-          <View style={styles.heroScrimTop} />
-          <View style={styles.heroScrimMid} />
-          <View style={styles.heroScrimBottom} />
+          <AuthHeroCarousel showIndicators indicatorPosition="bottom-right" />
+          <LinearGradient
+            colors={['rgba(17, 16, 15, 0.56)', 'rgba(17, 16, 15, 0.28)', 'rgba(17, 16, 15, 0.88)']}
+            locations={[0, 0.42, 1]}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
 
           <View style={styles.heroContent}>
             <View style={styles.heroBrandRow}>
@@ -176,6 +186,9 @@ export function AuthStageShell({ mode, heading, subtitle, children }: AuthStageS
     );
   }
 
+  const mobileHeroHeight = 236 + (Platform.OS === 'web' ? 0 : insets.top);
+  const mobileIndicatorTop = Platform.OS === 'web' ? spacing.md : Math.max(insets.top, spacing.md);
+
   return (
     <View style={[styles.mobileRoot, { backgroundColor: colors.bg }]}>
       <KeyboardAvoidingView
@@ -183,23 +196,23 @@ export function AuthStageShell({ mode, heading, subtitle, children }: AuthStageS
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.mobileScroll} keyboardShouldPersistTaps="handled">
-          {/* Top atmospheric hero photo fading cleanly into bg */}
-          <View style={styles.mobileHeroWrap}>
-            <Image source={stageHero} style={styles.heroImageFill} resizeMode="cover" />
-            <View
-              style={[styles.fadeBand, { bottom: 132, backgroundColor: colors.bg, opacity: 0.1 }]}
+          {/* Top atmospheric hero carousel fading seamlessly into bg */}
+          <View
+            style={[
+              styles.mobileHeroWrap,
+              { height: mobileHeroHeight, backgroundColor: colors.bg },
+            ]}
+          >
+            <AuthHeroCarousel
+              showIndicators
+              indicatorPosition="top-right"
+              topOffset={mobileIndicatorTop}
             />
-            <View
-              style={[styles.fadeBand, { bottom: 96, backgroundColor: colors.bg, opacity: 0.25 }]}
-            />
-            <View
-              style={[styles.fadeBand, { bottom: 64, backgroundColor: colors.bg, opacity: 0.45 }]}
-            />
-            <View
-              style={[styles.fadeBand, { bottom: 32, backgroundColor: colors.bg, opacity: 0.72 }]}
-            />
-            <View
-              style={[styles.fadeBand, { bottom: 0, backgroundColor: colors.bg, opacity: 0.96 }]}
+            <LinearGradient
+              colors={[`${colors.bg}00`, `${colors.bg}30`, `${colors.bg}AD`, colors.bg, colors.bg]}
+              locations={[0, 0.35, 0.68, 0.9, 1]}
+              style={styles.mobileHeroGradient}
+              pointerEvents="none"
             />
           </View>
 
@@ -277,39 +290,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderRightWidth: 1,
     backgroundColor: '#11100F',
-  },
-  heroImageFill: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: '100%',
-    height: '100%',
-  },
-  heroScrimTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '40%',
-    backgroundColor: 'rgba(17, 16, 15, 0.58)',
-  },
-  heroScrimMid: {
-    position: 'absolute',
-    top: '35%',
-    left: 0,
-    right: 0,
-    bottom: '30%',
-    backgroundColor: 'rgba(17, 16, 15, 0.42)',
-  },
-  heroScrimBottom: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: '48%',
-    backgroundColor: 'rgba(17, 16, 15, 0.86)',
   },
   heroContent: {
     flex: 1,
@@ -467,16 +447,16 @@ const styles = StyleSheet.create({
   },
   mobileHeroWrap: {
     width: '100%',
-    height: 220,
     position: 'relative',
     overflow: 'hidden',
-    backgroundColor: '#11100F',
+    borderWidth: 0,
   },
-  fadeBand: {
+  mobileHeroGradient: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 44,
+    left: -1,
+    right: -1,
+    bottom: -2,
+    height: 152,
   },
   mobileContent: {
     width: '100%',
