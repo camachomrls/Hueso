@@ -1,79 +1,107 @@
+import { ERROR_CODES } from '@hueso/shared';
+import { Resend } from 'resend';
+import { AppError } from '../../domain/errors/app-error.js';
 import type {
   EmailSender,
   PasswordResetEmailParams,
 } from '../../domain/ports/email-sender.port.js';
+import { buildPasswordResetEmailTemplate } from './password-reset-template.js';
+
+export interface EmailLogger {
+  info(obj: Record<string, unknown>, msg: string): void;
+  warn(obj: Record<string, unknown>, msg: string): void;
+  error(obj: Record<string, unknown>, msg: string): void;
+}
+
+export type ResendEmailsClient = Pick<Resend['emails'], 'send'>;
 
 export interface ResendEmailSenderOptions {
   apiKey: string;
   from: string;
+  logger?: EmailLogger;
+  resendClient?: { emails: ResendEmailsClient };
+}
+
+function maskEmail(email: string): string {
+  const [localPart, domain] = email.split('@');
+  if (!localPart || !domain) {
+    return '***';
+  }
+  const prefix = localPart.slice(0, 2);
+  return `${prefix}***@${domain}`;
 }
 
 export class ResendEmailSender implements EmailSender {
-  constructor(private readonly options: ResendEmailSenderOptions) {}
+  private readonly resend: { emails: ResendEmailsClient };
+  private readonly from: string;
+  private readonly logger?: EmailLogger;
+
+  constructor(options: ResendEmailSenderOptions) {
+    this.from = options.from;
+    this.logger = options.logger;
+    this.resend = options.resendClient ?? new Resend(options.apiKey);
+  }
 
   public async sendPasswordResetEmail(params: PasswordResetEmailParams): Promise<void> {
-    const html = `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #181412; max-width: 520px; margin: 0 auto; padding: 24px;">
-        <h2 style="margin: 0 0 12px; color: #11100F;">Recupera tu acceso a Hueso</h2>
-        <p style="margin: 0 0 16px; line-height: 1.5;">
-          Hola ${escapeHtml(params.displayName)}, recibimos una solicitud para restablecer tu contraseña.
-        </p>
-        <p style="margin: 0 0 20px;">
-          <a href="${escapeHtml(params.resetUrl)}" style="display: inline-block; background: #E5A03C; color: #11100F; text-decoration: none; font-weight: 700; padding: 12px 20px; border-radius: 10px;">
-            Restablecer contraseña
-          </a>
-        </p>
-        <p style="margin: 0 0 12px; font-size: 13px; color: #635B52;">
-          Este enlace expira en ${params.expiresInMinutes} minutos. Si el botón no abre, copia este token en la pantalla de recuperación:
-        </p>
-        <p style="margin: 0 0 16px; padding: 10px 12px; background: #F2EBE0; border-radius: 8px; font-family: monospace; font-size: 13px; word-break: break-all;">
-          ${escapeHtml(params.token)}
-        </p>
-        <p style="margin: 0; font-size: 12px; color: #8B8175;">
-          Si no pediste cambiar tu contraseña, puedes ignorar este correo.
-        </p>
-      </div>
-    `;
+    const { subject, html, text } = buildPasswordResetEmailTemplate(params);
+    const recipient = maskEmail(params.toEmail);
 
-    const text = [
-      `Hola ${params.displayName},`,
-      '',
-      'Recibimos una solicitud para restablecer tu contraseña en Hueso.',
-      `Abre este enlace (expira en ${params.expiresInMinutes} minutos):`,
-      params.resetUrl,
-      '',
-      `Token manual: ${params.token}`,
-      '',
-      'Si no pediste este cambio, ignora este mensaje.',
-    ].join('\n');
-
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.options.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: this.options.from,
+    try {
+      const { data, error } = await this.resend.emails.send({
+        from: this.from,
         to: [params.toEmail],
-        subject: 'Recupera tu contraseña en Hueso',
+        subject,
         html,
         text,
-      }),
-    });
+      });
 
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => '');
-      throw new Error(`Resend API error (${response.status}): ${errorText}`);
+      if (error) {
+        this.logger?.error(
+          {
+            provider: 'resend',
+            recipient,
+            errorName: error.name,
+            errorMessage: error.message,
+            statusCode: error.statusCode ?? null,
+          },
+          'Resend rejected password reset email',
+        );
+        throw new AppError({
+          code: ERROR_CODES.INTERNAL_SERVER_ERROR,
+          statusCode: 502,
+          message:
+            'No pudimos enviar el correo de recuperación en este momento. Intenta de nuevo en unos minutos.',
+        });
+      }
+
+      this.logger?.info(
+        {
+          provider: 'resend',
+          recipient,
+          emailId: data?.id ?? null,
+        },
+        'Password reset email sent via Resend',
+      );
+    } catch (err) {
+      if (err instanceof AppError) {
+        throw err;
+      }
+
+      const errorMessage = err instanceof Error ? err.message : 'Unknown network error';
+      this.logger?.error(
+        {
+          provider: 'resend',
+          recipient,
+          errorMessage,
+        },
+        'Unexpected error sending password reset email via Resend',
+      );
+      throw new AppError({
+        code: ERROR_CODES.INTERNAL_SERVER_ERROR,
+        statusCode: 502,
+        message:
+          'No pudimos enviar el correo de recuperación en este momento. Intenta de nuevo en unos minutos.',
+      });
     }
   }
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }

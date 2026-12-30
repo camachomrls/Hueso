@@ -172,8 +172,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         ? new ResendEmailSender({
             apiKey: options.env.RESEND_API_KEY,
             from: options.env.EMAIL_FROM,
+            logger: app.log,
           })
-        : new ConsoleEmailSender());
+        : new ConsoleEmailSender({ logger: app.log }));
 
     const authService = new AuthService(
       new PostgresAuthRepository(options.db),
