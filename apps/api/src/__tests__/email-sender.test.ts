@@ -49,11 +49,11 @@ describe('Password reset email senders & env config', () => {
     expect(payload.html).toContain('Daniel &lt;Camacho&gt;');
     expect(payload.html).toContain('Restablecer contraseña');
     expect(payload.html).toContain(SAMPLE_RESET_PARAMS.resetUrl);
-    expect(payload.html).toContain(SAMPLE_RESET_PARAMS.token);
+    expect(payload.html).not.toContain('ingresarlo manualmente');
     expect(payload.html).toContain('30 minutos');
     expect(payload.html).toContain('Si no solicitaste este cambio, puedes ignorar este correo.');
     expect(payload.text).toContain(SAMPLE_RESET_PARAMS.resetUrl);
-    expect(payload.text).toContain(SAMPLE_RESET_PARAMS.token);
+    expect(payload.text).not.toContain('Token manual');
     expect(payload.text).toContain('30 minutos');
     expect(payload.text).toContain('Si no solicitaste este cambio, puedes ignorar este correo.');
 

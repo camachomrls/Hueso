@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { resetPasswordRequestSchema } from '@hueso/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AuthStageShell } from '../../src/components/layout/AuthStageShell';
 import { Button } from '../../src/components/ui/Button';
 import { Input } from '../../src/components/ui/Input';
@@ -14,8 +14,10 @@ export default function ResetPasswordScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const params = useLocalSearchParams<{ token?: string }>();
+  const initialParamToken = typeof params.token === 'string' ? params.token.trim() : '';
 
-  const [token, setToken] = useState(typeof params.token === 'string' ? params.token : '');
+  const [token, setToken] = useState(initialParamToken);
+  const [hasUrlToken, setHasUrlToken] = useState(initialParamToken.length > 0);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
@@ -25,8 +27,16 @@ export default function ResetPasswordScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (typeof params.token === 'string' && params.token.trim().length > 0) {
-      setToken(params.token.trim());
+    const incomingToken = typeof params.token === 'string' ? params.token.trim() : '';
+    if (incomingToken.length === 0) {
+      return;
+    }
+
+    setToken(incomingToken);
+    setHasUrlToken(true);
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState(null, '', window.location.pathname);
     }
   }, [params.token]);
 
@@ -88,7 +98,11 @@ export default function ResetPasswordScreen() {
     <AuthStageShell
       mode="recovery"
       heading="Nueva contraseña"
-      subtitle="Ingresa el token de recuperación y elige una nueva contraseña segura."
+      subtitle={
+        hasUrlToken
+          ? 'Elige una nueva contraseña segura para tu cuenta.'
+          : 'Ingresa el token de recuperación y elige una nueva contraseña segura.'
+      }
     >
       <View style={styles.form}>
         {errorMsg ? (
@@ -113,16 +127,35 @@ export default function ResetPasswordScreen() {
           </View>
         ) : null}
 
-        <Input
-          label="Token de recuperación"
-          placeholder="Pega aquí el token recibido"
-          leftIcon="key-outline"
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={token}
-          onChangeText={setToken}
-          error={fieldErrors.token}
-        />
+        {hasUrlToken ? (
+          !successMsg ? (
+            <View
+              style={[
+                styles.tokenReadyPill,
+                {
+                  backgroundColor: colors.emeraldPillBg,
+                  borderColor: colors.emeraldPillBorder,
+                },
+              ]}
+            >
+              <Ionicons name="shield-checkmark-outline" size={16} color={colors.emeraldPillText} />
+              <Text style={[styles.tokenReadyText, { color: colors.emeraldPillText }]}>
+                Enlace de recuperación verificado
+              </Text>
+            </View>
+          ) : null
+        ) : (
+          <Input
+            label="Token de recuperación"
+            placeholder="Pega aquí el token recibido"
+            leftIcon="key-outline"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={token}
+            onChangeText={setToken}
+            error={fieldErrors.token}
+          />
+        )}
 
         <Input
           label="Nueva contraseña (mínimo 8 caracteres)"
@@ -161,6 +194,15 @@ export default function ResetPasswordScreen() {
           />
         )}
 
+        {hasUrlToken && errorMsg ? (
+          <Button
+            title="Solicitar un nuevo enlace"
+            variant="secondary"
+            icon="mail-outline"
+            onPress={() => router.replace('/(auth)/forgot-password')}
+          />
+        ) : null}
+
         <Button
           title="← Volver a iniciar sesión"
           variant="ghost"
@@ -182,6 +224,18 @@ const styles = StyleSheet.create({
   },
   bannerText: {
     ...typography.caption,
+  },
+  tokenReadyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  tokenReadyText: {
+    ...typography.captionStrong,
   },
   submitBtn: {
     minHeight: 52,

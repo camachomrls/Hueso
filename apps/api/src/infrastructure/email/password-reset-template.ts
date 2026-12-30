@@ -20,7 +20,6 @@ export function buildPasswordResetEmailTemplate(
 ): PasswordResetEmailTemplate {
   const safeName = escapeHtml(params.displayName.trim() || 'músico');
   const safeResetUrl = escapeHtml(params.resetUrl);
-  const safeToken = escapeHtml(params.token);
   const subject = 'Restablece tu contraseña en Hueso';
 
   const html = `<!DOCTYPE html>
@@ -69,15 +68,8 @@ export function buildPasswordResetEmailTemplate(
                 <p style="margin:0 0 8px 0;font-size:12px;line-height:18px;color:#A39E93;">
                   Si el botón no funciona, copia y pega este enlace en tu navegador:
                 </p>
-                <p style="margin:0 0 20px 0;padding:10px 12px;background-color:#161412;border:1px solid #2E2A26;border-radius:8px;font-size:12px;line-height:18px;word-break:break-all;">
+                <p style="margin:0 0 24px 0;padding:10px 12px;background-color:#161412;border:1px solid #2E2A26;border-radius:8px;font-size:12px;line-height:18px;word-break:break-all;">
                   <a href="${safeResetUrl}" style="color:#F5C26B;text-decoration:underline;">${safeResetUrl}</a>
-                </p>
-
-                <p style="margin:0 0 8px 0;font-size:12px;line-height:18px;color:#A39E93;">
-                  ¿Prefieres ingresarlo manualmente en la app? Usa este token:
-                </p>
-                <p style="margin:0 0 24px 0;padding:10px 12px;background-color:#262320;border:1px solid #433D37;border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;line-height:18px;color:#F5F2EB;word-break:break-all;">
-                  ${safeToken}
                 </p>
 
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid #2E2A26;padding-top:16px;">
@@ -105,8 +97,6 @@ export function buildPasswordResetEmailTemplate(
     'Recibimos una solicitud para restablecer la contraseña de tu cuenta en Hueso.',
     `Abre este enlace (expira en ${params.expiresInMinutes} minutos):`,
     params.resetUrl,
-    '',
-    `Token manual (si prefieres pegarlo en la app): ${params.token}`,
     '',
     'Si no solicitaste este cambio, puedes ignorar este correo. Tu contraseña actual seguirá funcionando sin cambios.',
     '',
