@@ -68,6 +68,14 @@ import { contentWidths, radii, spacing, tabularNums, typography } from '../../sr
 import { getOptimizedCloudinaryUrl } from '../../src/utils/cloudinary';
 import type { CropKind, Size2D } from '../../src/utils/crop-math';
 import type { CroppedImageResult } from '../../src/utils/image-crop-export';
+import {
+  addOneDayIso,
+  isOvernightWindow,
+  isSameStartEndTime,
+} from '../../src/utils/schedule-overlap';
+import { DatePickerField } from '../../src/components/ui/DatePickerField';
+import { TimePickerField } from '../../src/components/ui/TimePickerField';
+import { getTodayIsoDate } from '../../src/lib/format';
 
 const WEEKDAY_NAMES: Record<number, string> = {
   1: 'Lun',
@@ -547,6 +555,13 @@ export default function ProfileScreen() {
 
   const handleQuickBlockDay = async (isoDate: string) => {
     setStatusBanner(null);
+    if (isoDate < getTodayIsoDate()) {
+      setStatusBanner({
+        type: 'error',
+        text: 'No puedes bloquear fechas anteriores a hoy.',
+      });
+      return;
+    }
     const [yRaw, mRaw, dRaw] = isoDate.split('-').map((n) => Number.parseInt(n, 10));
     const startsAt = new Date(yRaw ?? 1970, (mRaw ?? 1) - 1, dRaw ?? 1, 0, 0, 0, 0).toISOString();
     const endsAt = new Date(yRaw ?? 1970, (mRaw ?? 1) - 1, dRaw ?? 1, 23, 59, 0, 0).toISOString();
@@ -572,8 +587,28 @@ export default function ProfileScreen() {
 
   const handleAddBlockedDate = async () => {
     setStatusBanner(null);
-    const startsAt = `${blockDate.trim()}T${blockStart.trim()}:00-06:00`;
-    const endsAt = `${blockDate.trim()}T${blockEnd.trim()}:00-06:00`;
+    const cleanDate = blockDate.trim();
+    const cleanStart = blockStart.trim();
+    const cleanEnd = blockEnd.trim();
+
+    if (cleanDate < getTodayIsoDate()) {
+      setStatusBanner({
+        type: 'error',
+        text: 'No puedes bloquear fechas anteriores a hoy.',
+      });
+      return;
+    }
+    if (isSameStartEndTime(cleanStart, cleanEnd)) {
+      setStatusBanner({
+        type: 'error',
+        text: 'La hora de fin debe ser distinta a la hora de inicio.',
+      });
+      return;
+    }
+
+    const endDate = isOvernightWindow(cleanStart, cleanEnd) ? addOneDayIso(cleanDate) : cleanDate;
+    const startsAt = `${cleanDate}T${cleanStart}:00-06:00`;
+    const endsAt = `${endDate}T${cleanEnd}:00-06:00`;
 
     const parsed = createBlockedDateRequestSchema.safeParse({
       startsAt,
@@ -1202,31 +1237,29 @@ export default function ProfileScreen() {
               </View>
             ))}
 
-            <Input
-              label="Bloquear fecha (AAAA-MM-DD)"
-              leftIcon="calendar-outline"
-              surface="inner"
+            <DatePickerField
+              label="Bloquear fecha"
               value={blockDate}
-              onChangeText={setBlockDate}
+              onChange={setBlockDate}
+              minDate={getTodayIsoDate()}
             />
             <View style={styles.rowTwo}>
-              <Input
+              <TimePickerField
                 label="Inicio (24h)"
-                leftIcon="time-outline"
-                surface="inner"
                 value={blockStart}
-                onChangeText={setBlockStart}
+                onChange={setBlockStart}
                 containerStyle={styles.flex}
               />
-              <Input
+              <TimePickerField
                 label="Fin (24h)"
-                leftIcon="time-outline"
-                surface="inner"
                 value={blockEnd}
-                onChangeText={setBlockEnd}
+                onChange={setBlockEnd}
                 containerStyle={styles.flex}
               />
             </View>
+            {isOvernightWindow(blockStart, blockEnd) ? (
+              <Badge label="Cruza medianoche (termina al día siguiente)" tone="accent" />
+            ) : null}
             <Input
               label="Motivo (opcional)"
               placeholder="Ej. Boda fuera de la ciudad"

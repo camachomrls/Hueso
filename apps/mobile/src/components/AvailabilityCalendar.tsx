@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/theme-context';
 import { fonts, radii, spacing, tabularNums } from '../theme/tokens';
+import { getDayBusyDisplayChips } from '../utils/schedule-overlap';
 import { Button } from './ui/Button';
 
 const WEEKDAY_HEADERS = ['DO', 'LU', 'MA', 'MI', 'JU', 'VI', 'SA'] as const;
@@ -173,6 +174,10 @@ export function AvailabilityCalendar({
     if (!selectedDate || !onOwnerBlockDay) {
       return;
     }
+    if (selectedDate < todayIso) {
+      setOwnerActionError('No puedes bloquear fechas anteriores a hoy.');
+      return;
+    }
     setOwnerActionError(null);
     try {
       await onOwnerBlockDay(selectedDate);
@@ -278,14 +283,12 @@ export function AvailabilityCalendar({
                 cellBorder = isToday ? colors.accent : colors.borderStrong;
               }
 
-              const disabledInPublic = mode === 'public' && isPast;
-
               return (
                 <View key={cell.key} style={styles.dayCellOuter}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${cell.isoDate} ${status === 'BUSY' ? 'ocupado' : status === 'PARTIAL' ? 'parcialmente ocupado' : 'disponible'}`}
-                    disabled={disabledInPublic}
+                    accessibilityLabel={`${cell.isoDate}${isPast ? ' fecha pasada' : status === 'BUSY' ? ' ocupado' : status === 'PARTIAL' ? ' parcialmente ocupado' : ' disponible'}`}
+                    disabled={isPast}
                     onPress={() => {
                       setOwnerActionError(null);
                       onSelectDate(isSelected ? null : cell.isoDate);
@@ -295,7 +298,7 @@ export function AvailabilityCalendar({
                       {
                         backgroundColor: cellBg,
                         borderColor: cellBorder,
-                        opacity: isPast && !isSelected ? 0.42 : pressed ? 0.78 : 1,
+                        opacity: isPast ? 0.35 : pressed ? 0.78 : 1,
                       },
                     ]}
                   >
@@ -419,20 +422,17 @@ export function AvailabilityCalendar({
                     </Text>
                   </View>
                 ) : null}
-                {selectedDayData.busyWindows.map((win, idx) => (
-                  <View
-                    key={`${win.startTime}-${win.endTime}-${win.reason}-${idx}`}
-                    style={styles.windowRow}
-                  >
+                {getDayBusyDisplayChips(selectedDate, days).map((chip, idx) => (
+                  <View key={`${chip.label}-${chip.reason}-${idx}`} style={styles.windowRow}>
                     <Ionicons
                       name={
-                        win.reason === 'BLOCKED' ? 'close-circle-outline' : 'musical-notes-outline'
+                        chip.reason === 'BLOCKED' ? 'close-circle-outline' : 'musical-notes-outline'
                       }
                       size={14}
-                      color={win.reason === 'BLOCKED' ? colors.dangerText : colors.accent}
+                      color={chip.reason === 'BLOCKED' ? colors.dangerText : colors.accent}
                     />
                     <Text style={[styles.windowText, { color: colors.textSoft }]}>
-                      {win.startTime}–{win.endTime} · {REASON_LABELS[win.reason]}
+                      {chip.label} · {REASON_LABELS[chip.reason]}
                     </Text>
                   </View>
                 ))}

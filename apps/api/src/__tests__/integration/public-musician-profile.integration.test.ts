@@ -78,8 +78,8 @@ describe('Public read-only /musician/[id] endpoints & strict privacy (PostgreSQL
       url: '/api/v1/profiles/me/availability/blocked',
       headers: { authorization: `Bearer ${musician.accessToken}` },
       payload: {
-        startsAt: '2026-12-20T18:00:00-06:00',
-        endsAt: '2026-12-20T23:00:00-06:00',
+        startsAt: '2027-01-20T18:00:00-06:00',
+        endsAt: '2027-01-20T23:00:00-06:00',
         reason: privateReason,
       },
     });
@@ -175,13 +175,13 @@ describe('Public read-only /musician/[id] endpoints & strict privacy (PostgreSQL
     // 2. Unauthenticated GET /api/v1/musicians/:userId/calendar
     const calendarRes = await app.inject({
       method: 'GET',
-      url: `/api/v1/musicians/${musician.user.userId}/calendar?month=2026-12`,
+      url: `/api/v1/musicians/${musician.user.userId}/calendar?month=2027-01`,
     });
     expect(calendarRes.statusCode).toBe(200);
     const calendarBody = calendarRes.json();
-    const dec20 = calendarBody.days.find((d: { date: string }) => d.date === '2026-12-20');
-    expect(dec20.status).not.toBe('AVAILABLE');
-    expect(dec20.busyWindows[0]?.reason).toBe('BLOCKED');
+    const jan20 = calendarBody.days.find((d: { date: string }) => d.date === '2027-01-20');
+    expect(jan20.status).not.toBe('AVAILABLE');
+    expect(jan20.busyWindows[0]?.reason).toBe('BLOCKED');
     const calendarRaw = JSON.stringify(calendarBody);
     for (const secret of [
       privateReason,

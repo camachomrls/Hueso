@@ -40,6 +40,7 @@ import type { PaginatedResult } from '../../../domain/ports/gigs.repository.port
 import type { ProfilesRepository } from '../../../domain/ports/profiles.repository.port.js';
 import {
   addOneCalendarDay,
+  formatGigLocalWindow,
   formatLocalTimeInTimezone,
   getCurrentYearMonthInTimezone,
   getDaysInMonth,
@@ -969,8 +970,21 @@ export class PostgresProfilesRepository implements ProfilesRepository {
     const endsAt = new Date(input.endsAt);
 
     return this.db.transaction(async (tx) => {
+      const now = new Date();
+      if (endsAt.getTime() <= now.getTime()) {
+        throw new AppError({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          statusCode: 400,
+          message: 'No puedes bloquear fechas u horarios que ya pasaron.',
+          details: [{ field: 'endsAt', message: 'El bloqueo debe finalizar en el futuro' }],
+        });
+      }
+
       const [profile] = await tx
-        .select({ id: musicianProfiles.id })
+        .select({
+          id: musicianProfiles.id,
+          municipalityId: musicianProfiles.municipalityId,
+        })
         .from(musicianProfiles)
         .where(eq(musicianProfiles.userId, userId))
         .for('update')
@@ -981,6 +995,32 @@ export class PostgresProfilesRepository implements ProfilesRepository {
           code: ERROR_CODES.NOT_FOUND,
           statusCode: 404,
           message: 'No encontramos tu perfil de músico.',
+        });
+      }
+
+      let timezone = 'America/Mexico_City';
+      if (profile.municipalityId !== null) {
+        const [tzRow] = await tx
+          .select({ ianaTimezone: states.ianaTimezone })
+          .from(municipalities)
+          .innerJoin(states, eq(municipalities.stateId, states.id))
+          .where(eq(municipalities.id, profile.municipalityId))
+          .limit(1);
+        if (tzRow?.ianaTimezone) {
+          timezone = tzRow.ianaTimezone;
+        }
+      }
+
+      const startLocalDate = formatGigLocalWindow(startsAt, endsAt, timezone).eventDate;
+      const todayLocalDate = formatGigLocalWindow(now, now, timezone).eventDate;
+      if (startLocalDate < todayLocalDate) {
+        throw new AppError({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          statusCode: 400,
+          message: 'No puedes bloquear fechas anteriores a hoy.',
+          details: [
+            { field: 'startsAt', message: 'Selecciona la fecha de hoy o una fecha futura' },
+          ],
         });
       }
 

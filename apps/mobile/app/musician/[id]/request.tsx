@@ -35,16 +35,26 @@ import { formatMunicipalityShort, getTomorrowIsoDate } from '../../../src/lib/fo
 import {
   useCatalogBootstrapQuery,
   useCreateDirectRequestMutation,
+  useMusicianCalendarQuery,
   usePublicMusicianProfileQuery,
 } from '../../../src/lib/query-hooks';
 import { useTheme } from '../../../src/theme/theme-context';
-import { contentWidths, radii, spacing, typography } from '../../../src/theme/tokens';
+import { contentWidths, radii, spacing, tabularNums, typography } from '../../../src/theme/tokens';
+import { analyzeScheduleOverlap, ISO_DATE_RE } from '../../../src/utils/schedule-overlap';
+import { shiftYearMonth } from '../../../src/components/AvailabilityCalendar';
+import { DatePickerField } from '../../../src/components/ui/DatePickerField';
+import { TimePickerField } from '../../../src/components/ui/TimePickerField';
+import { Badge } from '../../../src/components/ui/Badge';
+import { getTodayIsoDate } from '../../../src/lib/format';
 
 export default function SendDirectRequestScreen() {
   const { id, date } = useLocalSearchParams<{ id: string; date?: string }>();
   const musicianId = typeof id === 'string' ? id : '';
+  const todayIso = useMemo(() => getTodayIsoDate(), []);
   const initialDate =
-    typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getTomorrowIsoDate();
+    typeof date === 'string' && ISO_DATE_RE.test(date) && date >= todayIso
+      ? date
+      : getTomorrowIsoDate();
 
   const router = useRouter();
   const { user } = useAuth();
@@ -76,6 +86,40 @@ export default function SendDirectRequestScreen() {
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showWhatsappGate, setShowWhatsappGate] = useState(false);
+  const [pickerMonth, setPickerMonth] = useState(() => initialDate.slice(0, 7));
+
+  const eventMonth = ISO_DATE_RE.test(eventDate) ? eventDate.slice(0, 7) : todayIso.slice(0, 7);
+  const nextMonth = shiftYearMonth(eventMonth, 1);
+
+  const eventMonthCalQuery = useMusicianCalendarQuery(musicianId, eventMonth);
+  const nextMonthCalQuery = useMusicianCalendarQuery(musicianId, nextMonth);
+  const pickerMonthCalQuery = useMusicianCalendarQuery(musicianId, pickerMonth);
+
+  const combinedCalendarDays = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof eventMonthCalQuery.data>['days'][number]>();
+    for (const day of eventMonthCalQuery.data?.days ?? []) {
+      map.set(day.date, day);
+    }
+    for (const day of nextMonthCalQuery.data?.days ?? []) {
+      map.set(day.date, day);
+    }
+    for (const day of pickerMonthCalQuery.data?.days ?? []) {
+      map.set(day.date, day);
+    }
+    return [...map.values()];
+  }, [eventMonthCalQuery.data, nextMonthCalQuery.data, pickerMonthCalQuery.data]);
+
+  const overlap = useMemo(
+    () =>
+      analyzeScheduleOverlap({
+        eventDate,
+        startTime,
+        endTime,
+        calendarDays: combinedCalendarDays,
+        todayIso,
+      }),
+    [eventDate, startTime, endTime, combinedCalendarDays, todayIso],
+  );
 
   useEffect(() => {
     if (musician && instrumentId === undefined) {
@@ -285,35 +329,125 @@ export default function SendDirectRequestScreen() {
                 onChangeText={setTitle}
               />
 
-              <Input
-                label="Fecha (AAAA-MM-DD)"
-                placeholder="2026-12-26"
-                leftIcon="calendar-outline"
-                surface="inner"
+              <DatePickerField
+                label="Fecha del evento"
                 value={eventDate}
-                onChangeText={setEventDate}
+                onChange={(nextDate) => {
+                  setEventDate(nextDate);
+                  setPickerMonth(nextDate.slice(0, 7));
+                }}
+                minDate={todayIso}
+                calendarDays={combinedCalendarDays}
+                onVisibleMonthChange={setPickerMonth}
               />
 
               <View style={styles.rowTwo}>
-                <Input
+                <TimePickerField
                   label="Hora inicio (24h)"
-                  placeholder="20:00"
-                  leftIcon="time-outline"
-                  surface="inner"
                   value={startTime}
-                  onChangeText={setStartTime}
+                  onChange={setStartTime}
                   containerStyle={styles.flex}
                 />
-                <Input
+                <TimePickerField
                   label="Hora fin (24h)"
-                  placeholder="00:00"
-                  leftIcon="time-outline"
-                  surface="inner"
                   value={endTime}
-                  onChangeText={setEndTime}
+                  onChange={setEndTime}
                   containerStyle={styles.flex}
                 />
               </View>
+
+              {overlap.isOvernight ? (
+                <Badge label="Cruza medianoche (termina al día siguiente)" tone="accent" />
+              ) : null}
+
+              {overlap.isInvalidEqualTime ? (
+                <View
+                  style={[
+                    styles.inlineAlertBox,
+                    { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                  ]}
+                >
+                  <Ionicons name="alert-circle-outline" size={16} color={colors.dangerText} />
+                  <Text style={[styles.inlineAlertText, { color: colors.dangerText }]}>
+                    La hora de fin debe ser distinta a la hora de inicio.
+                  </Text>
+                </View>
+              ) : null}
+
+              {overlap.busyChips.length > 0 ? (
+                <View
+                  style={[
+                    styles.busySlotsBox,
+                    { backgroundColor: colors.innerCard, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.busySlotsHeader}>
+                    <Ionicons name="calendar-outline" size={14} color={colors.accent} />
+                    <Text style={[styles.busySlotsTitle, { color: colors.textSoft }]}>
+                      Horarios ocupados ese día:
+                    </Text>
+                  </View>
+                  <View style={styles.wrapChips}>
+                    {overlap.busyChips.map((chip, idx) => (
+                      <View
+                        key={`${chip.label}-${chip.reason}-${idx}`}
+                        style={[
+                          styles.busyChip,
+                          {
+                            backgroundColor: colors.dangerBg,
+                            borderColor:
+                              colors.mode === 'dark' ? 'rgba(240, 68, 56, 0.35)' : '#F5C2BE',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[styles.busyChipText, tabularNums, { color: colors.dangerText }]}
+                        >
+                          {chip.label}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                  <Text style={[styles.busySlotsHint, { color: colors.textMuted }]}>
+                    Puedes enviar tu solicitud en cualquier otra franja libre de este día.
+                  </Text>
+                </View>
+              ) : null}
+
+              {overlap.hardConflicts.length > 0 ? (
+                <View
+                  style={[
+                    styles.inlineAlertBox,
+                    { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                  ]}
+                >
+                  <Ionicons name="warning-outline" size={18} color={colors.dangerText} />
+                  <Text style={[styles.inlineAlertText, { color: colors.dangerText }]}>
+                    Este horario se empalma con una franja ocupada (
+                    {overlap.hardConflicts
+                      .map((c) =>
+                        c.date === eventDate ? c.displayRange : `${c.date} ${c.displayRange}`,
+                      )
+                      .join(', ')}
+                    ). Elige otro horario libre.
+                  </Text>
+                </View>
+              ) : null}
+
+              {overlap.hasWeeklyOff && overlap.hardConflicts.length === 0 ? (
+                <View
+                  style={[
+                    styles.inlineAlertBox,
+                    { backgroundColor: colors.infoBg, borderColor: colors.infoBorder },
+                  ]}
+                >
+                  <Ionicons name="information-circle-outline" size={16} color={colors.infoText} />
+                  <Text style={[styles.inlineAlertText, { color: colors.infoText }]}>
+                    El músico marcó este día como descanso habitual, pero aún puedes enviar tu
+                    solicitud.
+                  </Text>
+                </View>
+              ) : null}
 
               <Input
                 label="Pago ofrecido (MXN)"
@@ -429,9 +563,16 @@ export default function SendDirectRequestScreen() {
             </Card>
 
             <Button
-              title="Enviar solicitud directa"
+              title={
+                overlap.hardConflicts.length > 0
+                  ? 'Horario ocupado — elige otro'
+                  : 'Enviar solicitud directa'
+              }
               icon="paper-plane-outline"
               loading={createMutation.isPending}
+              disabled={
+                overlap.hardConflicts.length > 0 || overlap.isInvalidEqualTime || overlap.isPastDate
+              }
               onPress={() => void handleSubmit()}
               style={styles.submitBtn}
             />
@@ -542,5 +683,45 @@ const styles = StyleSheet.create({
   },
   submitBtn: {
     minHeight: 50,
+  },
+  busySlotsBox: {
+    borderWidth: 1,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    gap: spacing.xs + 2,
+  },
+  busySlotsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  busySlotsTitle: {
+    ...typography.captionStrong,
+  },
+  busyChip: {
+    borderWidth: 1,
+    borderRadius: radii.full,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 4,
+  },
+  busyChipText: {
+    ...typography.micro,
+    letterSpacing: 0,
+  },
+  busySlotsHint: {
+    ...typography.micro,
+    letterSpacing: 0,
+  },
+  inlineAlertBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    padding: spacing.md,
+  },
+  inlineAlertText: {
+    flex: 1,
+    ...typography.caption,
   },
 });

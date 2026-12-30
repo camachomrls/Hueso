@@ -26,8 +26,10 @@ import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
 import { Chip } from './ui/Chip';
+import { DatePickerField } from './ui/DatePickerField';
 import { Input } from './ui/Input';
 import { SectionHeading } from './ui/SectionHeading';
+import { TimePickerField } from './ui/TimePickerField';
 import { WhatsappRequiredBanner } from './ui/WhatsappRequiredBanner';
 
 export interface GigFormValues {
@@ -318,44 +320,36 @@ export function GigForm({
               </View>
             ) : null}
 
-            <Input
-              label="Fecha del evento (AAAA-MM-DD)"
-              placeholder="2026-12-20"
-              leftIcon="calendar-outline"
-              surface="inner"
+            <DatePickerField
+              label="Fecha del evento"
               value={eventDate}
-              onChangeText={setEventDate}
-              editable={!lockScheduleAndLocation}
+              onChange={setEventDate}
+              minDate={getTodayIsoDate()}
+              disabled={lockScheduleAndLocation}
               error={fieldErrors.eventDate}
             />
 
             <View style={styles.rowTwo}>
-              <Input
+              <TimePickerField
                 label="Inicio (24h)"
-                placeholder="20:00"
-                leftIcon="time-outline"
-                surface="inner"
                 value={startTime}
-                onChangeText={setStartTime}
-                editable={!lockScheduleAndLocation}
+                onChange={setStartTime}
+                disabled={lockScheduleAndLocation}
                 error={fieldErrors.startTime}
                 containerStyle={styles.flex}
               />
-              <Input
+              <TimePickerField
                 label="Fin (24h)"
-                placeholder="02:00"
-                leftIcon="time-outline"
-                surface="inner"
                 value={endTime}
-                onChangeText={setEndTime}
-                editable={!lockScheduleAndLocation}
+                onChange={setEndTime}
+                disabled={lockScheduleAndLocation}
                 error={fieldErrors.endTime}
                 containerStyle={styles.flex}
               />
             </View>
 
             {isOvernight ? (
-              <Badge label="Termina en la madrugada del día siguiente (+1 día)" tone="accent" />
+              <Badge label="Cruza medianoche (termina al día siguiente)" tone="accent" />
             ) : null}
           </Card>
 

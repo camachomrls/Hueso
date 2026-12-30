@@ -684,4 +684,149 @@ describe('Phase 7: Availability Calendar, Direct 1-on-1 Requests & Cross-Feature
       'No puedes cancelar una solicitud aceptada una vez iniciado el evento.',
     );
   });
+
+  it('rejects past manual blocks (400), allows multiple non-overlapping same-day events, and blocks D->D+1 midnight overlaps', async () => {
+    const bootstrap = (
+      await app.inject({ method: 'GET', url: '/api/v1/catalogs/bootstrap' })
+    ).json();
+    const tuxtla = bootstrap.municipalities.find(
+      (m: { slug: string }) => m.slug === 'tuxtla-gutierrez',
+    );
+    const marimba = bootstrap.instruments.find((i: { slug: string }) => i.slug === 'marimba');
+
+    const musician = await registerTestUser(app, {
+      email: 'blockb-mus@hueso.mx',
+      displayName: 'Músico Bloque B',
+      whatsappPhone: '9618111111',
+      municipalityId: tuxtla.id,
+    });
+    const requester = await registerTestUser(app, {
+      email: 'blockb-req@hueso.mx',
+      displayName: 'Org Bloque B',
+      whatsappPhone: '9618222222',
+      municipalityId: tuxtla.id,
+    });
+
+    // 1. Past manual block (yesterday) -> 400 VALIDATION_ERROR
+    const yesterday = addDaysIso(-2);
+    const pastBlockRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/profiles/me/availability/blocked',
+      headers: { authorization: `Bearer ${musician.accessToken}` },
+      payload: {
+        startsAt: `${yesterday}T10:00:00-06:00`,
+        endsAt: `${yesterday}T18:00:00-06:00`,
+        reason: 'Bloqueo pasado',
+      },
+    });
+    expect(pastBlockRes.statusCode).toBe(400);
+    expect(pastBlockRes.json().error.code).toBe(ERROR_CODES.VALIDATION_ERROR);
+
+    // 2. Multiple non-overlapping direct requests on the same day D:
+    //    14:00-18:00 AND 20:00-01:00 (+1 day) BOTH accepted!
+    const dayD = addDaysIso(22);
+    const dayDPlus1 = nextCalendarDay(dayD);
+
+    const afternoonCreate = await app.inject({
+      method: 'POST',
+      url: '/api/v1/direct-requests',
+      headers: { authorization: `Bearer ${requester.accessToken}` },
+      payload: {
+        musicianId: musician.user.userId,
+        title: 'Comida marimba tarde',
+        municipalityId: tuxtla.id,
+        instrumentId: marimba.id,
+        eventDate: dayD,
+        startTime: '14:00',
+        endTime: '18:00',
+        offeredPayMxn: 2000,
+        dressCode: 'CASUAL',
+      },
+    });
+    expect(afternoonCreate.statusCode).toBe(201);
+
+    const afternoonAccept = await app.inject({
+      method: 'POST',
+      url: `/api/v1/direct-requests/${afternoonCreate.json().id}/accept`,
+      headers: { authorization: `Bearer ${musician.accessToken}` },
+    });
+    expect(afternoonAccept.statusCode).toBe(200);
+
+    const nightCreate = await app.inject({
+      method: 'POST',
+      url: '/api/v1/direct-requests',
+      headers: { authorization: `Bearer ${requester.accessToken}` },
+      payload: {
+        musicianId: musician.user.userId,
+        title: 'Fiesta nocturna cruce medianoche',
+        municipalityId: tuxtla.id,
+        instrumentId: marimba.id,
+        eventDate: dayD,
+        startTime: '20:00',
+        endTime: '01:00',
+        offeredPayMxn: 3200,
+        dressCode: 'FORMAL',
+      },
+    });
+    expect(nightCreate.statusCode).toBe(201);
+
+    const nightAccept = await app.inject({
+      method: 'POST',
+      url: `/api/v1/direct-requests/${nightCreate.json().id}/accept`,
+      headers: { authorization: `Bearer ${musician.accessToken}` },
+    });
+    expect(nightAccept.statusCode).toBe(200);
+
+    // 3. Cross-midnight conflict: D+1 00:30-02:00 MUST fail with 409 on both direct request AND manual block.
+    const nextOverlapReq = await app.inject({
+      method: 'POST',
+      url: '/api/v1/direct-requests',
+      headers: { authorization: `Bearer ${requester.accessToken}` },
+      payload: {
+        musicianId: musician.user.userId,
+        title: 'Madrugada empalmada',
+        municipalityId: tuxtla.id,
+        instrumentId: marimba.id,
+        eventDate: dayDPlus1,
+        startTime: '00:30',
+        endTime: '02:00',
+        offeredPayMxn: 1800,
+        dressCode: 'CASUAL',
+      },
+    });
+    expect(nextOverlapReq.statusCode).toBe(409);
+    expect(nextOverlapReq.json().error.code).toBe(ERROR_CODES.MUSICIAN_SCHEDULE_CONFLICT);
+
+    const nextOverlapBlock = await app.inject({
+      method: 'POST',
+      url: '/api/v1/profiles/me/availability/blocked',
+      headers: { authorization: `Bearer ${musician.accessToken}` },
+      payload: {
+        startsAt: `${dayDPlus1}T00:30:00-06:00`,
+        endsAt: `${dayDPlus1}T02:00:00-06:00`,
+        reason: 'Choca con evento previo',
+      },
+    });
+    expect(nextOverlapBlock.statusCode).toBe(409);
+    expect(nextOverlapBlock.json().error.code).toBe(ERROR_CODES.SCHEDULE_CONFLICT);
+
+    // 4. Back-to-back on D+1 starting exactly at 01:00 -> ALLOWED (201).
+    const nextCleanReq = await app.inject({
+      method: 'POST',
+      url: '/api/v1/direct-requests',
+      headers: { authorization: `Bearer ${requester.accessToken}` },
+      payload: {
+        musicianId: musician.user.userId,
+        title: 'After consecutivo exacto 01:00',
+        municipalityId: tuxtla.id,
+        instrumentId: marimba.id,
+        eventDate: dayDPlus1,
+        startTime: '01:00',
+        endTime: '03:00',
+        offeredPayMxn: 1900,
+        dressCode: 'CASUAL',
+      },
+    });
+    expect(nextCleanReq.statusCode).toBe(201);
+  });
 });
