@@ -14,7 +14,7 @@ import {
 } from '@hueso/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -32,6 +32,7 @@ import {
   AvailabilityCalendar,
   getCurrentYearMonth,
 } from '../../src/components/AvailabilityCalendar';
+import { ImageCropModal } from '../../src/components/ImageCropModal';
 import { LocationPickerModal } from '../../src/components/LocationPickerModal';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Badge } from '../../src/components/ui/Badge';
@@ -64,6 +65,9 @@ import {
 import { getPlatformIcon } from '../../src/lib/status-ui';
 import { useTheme, type ThemeMode } from '../../src/theme/theme-context';
 import { contentWidths, radii, spacing, tabularNums, typography } from '../../src/theme/tokens';
+import { getOptimizedCloudinaryUrl } from '../../src/utils/cloudinary';
+import type { CropKind, Size2D } from '../../src/utils/crop-math';
+import type { CroppedImageResult } from '../../src/utils/image-crop-export';
 
 const WEEKDAY_NAMES: Record<number, string> = {
   1: 'Lun',
@@ -78,7 +82,15 @@ const WEEKDAY_NAMES: Record<number, string> = {
 const MAX_PORTFOLIO_LINKS = 6;
 const MAX_AVATAR_BYTES = 3 * 1024 * 1024;
 const MAX_BANNER_BYTES = 5 * 1024 * 1024;
+const MAX_RAW_PICK_BYTES = 15 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+interface CropDraft {
+  kind: CropKind;
+  uri: string;
+  naturalSize?: Size2D;
+  isObjectUrl?: boolean;
+}
 
 interface EditableInstrument {
   instrumentId: number;
@@ -153,6 +165,30 @@ export default function ProfileScreen() {
     text: string;
   } | null>(null);
   const [bannerPreviewFailed, setBannerPreviewFailed] = useState(false);
+  const [cropDraft, setCropDraft] = useState<CropDraft | null>(null);
+  const activeObjectUrlRef = useRef<string | null>(null);
+
+  const revokeActiveObjectUrl = useCallback(() => {
+    if (
+      activeObjectUrlRef.current &&
+      typeof URL !== 'undefined' &&
+      typeof URL.revokeObjectURL === 'function'
+    ) {
+      URL.revokeObjectURL(activeObjectUrlRef.current);
+      activeObjectUrlRef.current = null;
+    }
+  }, []);
+
+  const clearCropDraft = useCallback(() => {
+    revokeActiveObjectUrl();
+    setCropDraft(null);
+  }, [revokeActiveObjectUrl]);
+
+  useEffect(() => {
+    return () => {
+      revokeActiveObjectUrl();
+    };
+  }, [revokeActiveObjectUrl]);
 
   useEffect(() => {
     setBannerPreviewFailed(false);
@@ -219,14 +255,14 @@ export default function ProfileScreen() {
     }
   }, [myProfileQuery.data, catalogs]);
 
-  const handlePickAndUploadAvatar = async () => {
+  const openImagePickerForCrop = async (kind: CropKind) => {
     setStatusBanner(null);
 
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = 'image/jpeg,image/png,image/webp';
-      input.onchange = async () => {
+      input.onchange = () => {
         const file = input.files?.[0];
         if (!file) {
           return;
@@ -238,28 +274,22 @@ export default function ProfileScreen() {
           });
           return;
         }
-        if (file.size > MAX_AVATAR_BYTES) {
+        if (file.size > MAX_RAW_PICK_BYTES) {
           setStatusBanner({
             type: 'error',
-            text: 'La imagen supera el tamaño máximo de 3MB.',
+            text: 'La imagen seleccionada es demasiado pesada (máx. 15MB antes de recortar).',
           });
           return;
         }
 
-        const formData = new FormData();
-        formData.append('avatar', file, file.name);
-        try {
-          await uploadAvatarMutation.mutateAsync(formData);
-          setStatusBanner({
-            type: 'success',
-            text: 'Tu foto de perfil se actualizó correctamente.',
-          });
-        } catch (err) {
-          setStatusBanner({
-            type: 'error',
-            text: err instanceof ApiClientError ? err.message : 'No pudimos subir tu foto.',
-          });
-        }
+        revokeActiveObjectUrl();
+        const objectUrl = URL.createObjectURL(file);
+        activeObjectUrlRef.current = objectUrl;
+        setCropDraft({
+          kind,
+          uri: objectUrl,
+          isObjectUrl: true,
+        });
       };
       input.click();
       return;
@@ -276,9 +306,8 @@ export default function ProfileScreen() {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.85,
+      allowsEditing: false,
+      quality: 1,
     });
 
     if (result.canceled || !result.assets[0]) {
@@ -294,137 +323,70 @@ export default function ProfileScreen() {
       });
       return;
     }
-    if (asset.fileSize && asset.fileSize > MAX_AVATAR_BYTES) {
+    if (asset.fileSize && asset.fileSize > MAX_RAW_PICK_BYTES) {
       setStatusBanner({
         type: 'error',
-        text: 'La imagen supera el tamaño máximo de 3MB.',
+        text: 'La imagen seleccionada es demasiado pesada (máx. 15MB antes de recortar).',
       });
       return;
     }
 
-    const formData = new FormData();
-    const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
-    formData.append('avatar', {
+    revokeActiveObjectUrl();
+    setCropDraft({
+      kind,
       uri: asset.uri,
-      name: asset.fileName ?? `avatar.${ext}`,
-      type: mimeType,
-    } as unknown as Blob);
-
-    try {
-      await uploadAvatarMutation.mutateAsync(formData);
-      setStatusBanner({
-        type: 'success',
-        text: 'Tu foto de perfil se actualizó correctamente.',
-      });
-    } catch (err) {
-      setStatusBanner({
-        type: 'error',
-        text: err instanceof ApiClientError ? err.message : 'No pudimos subir tu foto.',
-      });
-    }
+      naturalSize:
+        asset.width > 0 && asset.height > 0
+          ? { width: asset.width, height: asset.height }
+          : undefined,
+      isObjectUrl: false,
+    });
   };
 
-  const handlePickAndUploadBanner = async () => {
-    setStatusBanner(null);
+  const handlePickAndUploadAvatar = () => openImagePickerForCrop('avatar');
+  const handlePickAndUploadBanner = () => openImagePickerForCrop('banner');
 
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/jpeg,image/png,image/webp';
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) {
-          return;
-        }
-        if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-          setStatusBanner({
-            type: 'error',
-            text: 'Formato no permitido. Usa una imagen JPG, PNG o WebP.',
-          });
-          return;
-        }
-        if (file.size > MAX_BANNER_BYTES) {
-          setStatusBanner({
-            type: 'error',
-            text: 'La portada supera el tamaño máximo de 5MB.',
-          });
-          return;
-        }
-
-        const formData = new FormData();
-        formData.append('banner', file, file.name);
-        try {
-          await uploadBannerMutation.mutateAsync(formData);
-          setStatusBanner({
-            type: 'success',
-            text: 'Tu foto de portada se actualizó correctamente.',
-          });
-        } catch (err) {
-          setStatusBanner({
-            type: 'error',
-            text: err instanceof ApiClientError ? err.message : 'No pudimos subir tu portada.',
-          });
-        }
-      };
-      input.click();
+  const handleConfirmCroppedImage = async (cropped: CroppedImageResult) => {
+    if (!cropDraft) {
       return;
     }
-
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
+    const kind = cropDraft.kind;
+    const maxBytes = kind === 'avatar' ? MAX_AVATAR_BYTES : MAX_BANNER_BYTES;
+    if (cropped.sizeBytes && cropped.sizeBytes > maxBytes) {
       setStatusBanner({
         type: 'error',
-        text: 'Necesitamos permiso para acceder a tu galería.',
+        text:
+          kind === 'avatar'
+            ? 'La foto recortada supera el límite de 3MB.'
+            : 'La portada recortada supera el límite de 5MB.',
       });
       return;
     }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [5, 2],
-      quality: 0.85,
-    });
-
-    if (result.canceled || !result.assets[0]) {
-      return;
-    }
-
-    const asset = result.assets[0];
-    const mimeType = asset.mimeType ?? 'image/jpeg';
-    if (!ALLOWED_MIME_TYPES.includes(mimeType)) {
-      setStatusBanner({
-        type: 'error',
-        text: 'Formato no permitido. Usa una imagen JPG, PNG o WebP.',
-      });
-      return;
-    }
-    if (asset.fileSize && asset.fileSize > MAX_BANNER_BYTES) {
-      setStatusBanner({
-        type: 'error',
-        text: 'La portada supera el tamaño máximo de 5MB.',
-      });
-      return;
-    }
-
-    const formData = new FormData();
-    const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
-    formData.append('banner', {
-      uri: asset.uri,
-      name: asset.fileName ?? `banner.${ext}`,
-      type: mimeType,
-    } as unknown as Blob);
 
     try {
-      await uploadBannerMutation.mutateAsync(formData);
-      setStatusBanner({
-        type: 'success',
-        text: 'Tu foto de portada se actualizó correctamente.',
-      });
+      if (kind === 'avatar') {
+        await uploadAvatarMutation.mutateAsync(cropped.formData);
+        setStatusBanner({
+          type: 'success',
+          text: 'Tu foto de perfil se actualizó correctamente.',
+        });
+      } else {
+        await uploadBannerMutation.mutateAsync(cropped.formData);
+        setStatusBanner({
+          type: 'success',
+          text: 'Tu foto de portada se actualizó correctamente.',
+        });
+      }
+      clearCropDraft();
     } catch (err) {
       setStatusBanner({
         type: 'error',
-        text: err instanceof ApiClientError ? err.message : 'No pudimos subir tu portada.',
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : kind === 'avatar'
+              ? 'No pudimos subir tu foto.'
+              : 'No pudimos subir tu portada.',
       });
     }
   };
@@ -661,11 +623,8 @@ export default function ProfileScreen() {
           .join(' · ')
       : 'Agrega tus instrumentos';
 
-  const hasCustomBanner = Boolean(
-    myProfileQuery.data?.bannerUrl &&
-    myProfileQuery.data.bannerUrl.trim().length > 0 &&
-    !bannerPreviewFailed,
-  );
+  const optimizedBannerUrl = getOptimizedCloudinaryUrl(myProfileQuery.data?.bannerUrl, 'banner');
+  const hasCustomBanner = Boolean(optimizedBannerUrl && !bannerPreviewFailed);
 
   return (
     <ScreenContainer maxWidth={contentWidths.detail}>
@@ -727,11 +686,17 @@ export default function ProfileScreen() {
                 </View>
               </View>
 
-              <View style={[styles.bannerPreviewFrame, { borderColor: colors.border }]}>
+              <View
+                style={[
+                  styles.bannerPreviewFrame,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
                 <Image
-                  source={hasCustomBanner ? { uri: myProfileQuery.data!.bannerUrl! } : stageHero}
+                  source={hasCustomBanner ? { uri: optimizedBannerUrl! } : stageHero}
                   style={[styles.bannerPreviewImg, !hasCustomBanner && styles.bannerPreviewDimmed]}
                   resizeMode="cover"
+                  fadeDuration={150}
                   onError={() => {
                     if (hasCustomBanner) {
                       setBannerPreviewFailed(true);
@@ -1361,6 +1326,16 @@ export default function ProfileScreen() {
           }
         }}
       />
+
+      <ImageCropModal
+        visible={Boolean(cropDraft)}
+        kind={cropDraft?.kind ?? 'avatar'}
+        sourceUri={cropDraft?.uri ?? null}
+        initialNaturalSize={cropDraft?.naturalSize ?? null}
+        isUploading={uploadAvatarMutation.isPending || uploadBannerMutation.isPending}
+        onCancel={clearCropDraft}
+        onConfirm={handleConfirmCroppedImage}
+      />
     </ScreenContainer>
   );
 }
@@ -1395,11 +1370,10 @@ const styles = StyleSheet.create({
   },
   bannerPreviewFrame: {
     width: '100%',
-    height: 108,
+    aspectRatio: 2.4,
     borderRadius: radii.md,
     borderWidth: 1,
     overflow: 'hidden',
-    backgroundColor: '#11100F',
     position: 'relative',
   },
   bannerPreviewImg: {

@@ -4,6 +4,7 @@ import {
   PROFICIENCY_LEVEL_LABELS,
   REVIEW_TAG_LABELS,
 } from '@hueso/shared';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -45,6 +46,7 @@ import {
 import { buildAuthUrlWithRedirect } from '../../../src/lib/redirect';
 import { getPlatformIcon } from '../../../src/lib/status-ui';
 import { useTheme } from '../../../src/theme/theme-context';
+import { getOptimizedCloudinaryUrl } from '../../../src/utils/cloudinary';
 import {
   breakpoints,
   contentWidths,
@@ -234,14 +236,16 @@ export default function PublicMusicianProfileScreen() {
   const bioText = profile.bio?.trim() ?? '';
   const hasAnySpecialtyContent =
     sortedInstruments.length > 0 || profile.genres.length > 0 || profile.portfolioLinks.length > 0;
-  const showCustomBanner = Boolean(profile.bannerUrl && profile.bannerUrl.trim() && !bannerFailed);
+  const optimizedBannerUrl = getOptimizedCloudinaryUrl(profile.bannerUrl, 'banner');
+  const showCustomBanner = Boolean(optimizedBannerUrl && !bannerFailed);
 
   const displayedAverageRating = reviewsQuery.data?.averageRating ?? profile.averageRating;
   const displayedReviewsCount = reviewsQuery.data?.reviewsCount ?? profile.reviewsCount;
   const reviewsList = reviewsQuery.data?.reviews ?? [];
 
-  const heroHeight = 224 + (isDesktop ? 0 : insets.top);
-  const floatingTop = (isDesktop ? spacing.md : Math.max(insets.top, spacing.md)) + 4;
+  const topInset = Platform.OS === 'web' || isDesktop ? 0 : insets.top;
+  const heroHeight = (isDesktop ? 248 : 224) + topInset;
+  const floatingTop = (topInset > 0 ? topInset : spacing.md) + 4;
   const profilePath = `/musician/${userId}`;
   const showGuestLoginPill = !user && !router.canGoBack();
   const loginRedirectHref = buildAuthUrlWithRedirect('/(auth)/login', profilePath) as Href;
@@ -270,14 +274,15 @@ export default function PublicMusicianProfileScreen() {
           <View
             style={[
               styles.heroBanner,
-              { height: heroHeight },
+              { height: heroHeight, backgroundColor: colors.surface },
               isDesktop && styles.heroBannerDesktop,
             ]}
           >
             <Image
-              source={showCustomBanner ? { uri: profile.bannerUrl! } : stageHero}
+              source={showCustomBanner ? { uri: optimizedBannerUrl! } : stageHero}
               style={styles.heroImageFill}
               resizeMode="cover"
+              fadeDuration={150}
               onError={() => {
                 if (showCustomBanner) {
                   setBannerFailed(true);
@@ -285,53 +290,21 @@ export default function PublicMusicianProfileScreen() {
               }}
             />
 
-            {/* Subtle top vignette for icon legibility */}
-            <View style={styles.topScrim} pointerEvents="none" />
+            {/* Smooth top gradient vignette for floating icon legibility (no hard band edge) */}
+            <LinearGradient
+              colors={['rgba(17, 16, 15, 0.42)', 'rgba(17, 16, 15, 0.14)', 'rgba(17, 16, 15, 0)']}
+              locations={[0, 0.45, 1]}
+              style={styles.topScrimGradient}
+              pointerEvents="none"
+            />
 
-            {/* Smooth bottom gradient scrim merging into screen bg */}
-            {Platform.OS === 'web' ? (
-              <View
-                style={
-                  {
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 108,
-                    backgroundImage: `linear-gradient(to bottom, ${colors.bg}00 0%, ${colors.bg}33 44%, ${colors.bg}B8 78%, ${colors.bg} 100%)`,
-                  } as object
-                }
-                pointerEvents="none"
-              />
-            ) : (
-              <>
-                <View
-                  style={[
-                    styles.fadeBand,
-                    { bottom: 72, backgroundColor: colors.bg, opacity: 0.14 },
-                  ]}
-                  pointerEvents="none"
-                />
-                <View
-                  style={[
-                    styles.fadeBand,
-                    { bottom: 48, backgroundColor: colors.bg, opacity: 0.34 },
-                  ]}
-                  pointerEvents="none"
-                />
-                <View
-                  style={[
-                    styles.fadeBand,
-                    { bottom: 24, backgroundColor: colors.bg, opacity: 0.62 },
-                  ]}
-                  pointerEvents="none"
-                />
-                <View
-                  style={[styles.fadeBand, { bottom: 0, backgroundColor: colors.bg, opacity: 0.9 }]}
-                  pointerEvents="none"
-                />
-              </>
-            )}
+            {/* Unified bottom gradient scrim sealing into exact screen bg across Web & Native */}
+            <LinearGradient
+              colors={[`${colors.bg}00`, `${colors.bg}38`, `${colors.bg}BA`, colors.bg, colors.bg]}
+              locations={[0, 0.36, 0.72, 0.92, 1]}
+              style={styles.bottomScrimGradient}
+              pointerEvents="none"
+            />
 
             {/* Floating translucent circular controls */}
             <View style={[styles.floatingControls, { top: floatingTop }]}>
@@ -777,7 +750,7 @@ const styles = StyleSheet.create({
     width: '100%',
     position: 'relative',
     overflow: 'hidden',
-    backgroundColor: '#11100F',
+    borderWidth: 0,
   },
   heroBannerDesktop: {
     marginTop: spacing.md,
@@ -793,19 +766,19 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  topScrim: {
+  topScrimGradient: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 92,
-    backgroundColor: 'rgba(17, 16, 15, 0.34)',
+    top: -1,
+    left: -1,
+    right: -1,
+    height: 104,
   },
-  fadeBand: {
+  bottomScrimGradient: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 36,
+    left: -1,
+    right: -1,
+    bottom: -2,
+    height: 120,
   },
   floatingControls: {
     position: 'absolute',

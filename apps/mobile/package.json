@@ -11,7 +11,7 @@
     "export:web": "expo export --platform web && node ./scripts/inject-web-meta.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "echo \"Use pnpm export:web or EAS Build for @hueso/mobile\"",
-    "test": "echo \"No unit tests configured for @hueso/mobile\""
+    "test": "vitest run"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
@@ -20,6 +20,7 @@
     "@tanstack/react-query": "^5.108.7",
     "expo": "^58.1.3",
     "expo-constants": "~58.0.16",
+    "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "58.0.10",
     "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.17",
@@ -33,5 +34,8 @@
     "react-native-screens": "~4.31.0",
     "react-native-web": "^0.21.4",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "^3.1.1"
   }
 }

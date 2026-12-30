@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { getInitials } from '../../lib/format';
 import { useTheme } from '../../theme/theme-context';
 import { fonts } from '../../theme/tokens';
+import { getOptimizedCloudinaryUrl } from '../../utils/cloudinary';
 
 export type AvatarSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -24,13 +25,16 @@ export function Avatar({ avatarUrl, displayName, size = 'md', style }: AvatarPro
   const { colors } = useTheme();
   const [imageFailed, setImageFailed] = useState(false);
 
+  const preset = size === 'sm' || size === 'md' ? 'avatarSm' : 'avatarLg';
+  const optimizedUrl = getOptimizedCloudinaryUrl(avatarUrl, preset);
+
   useEffect(() => {
     setImageFailed(false);
-  }, [avatarUrl]);
+  }, [optimizedUrl]);
 
   const dims = SIZE_MAP[size];
   const radius = dims.box / 2;
-  const showImage = Boolean(avatarUrl && avatarUrl.trim().length > 0 && !imageFailed);
+  const showImage = Boolean(optimizedUrl && !imageFailed);
 
   return (
     <View
@@ -40,7 +44,7 @@ export function Avatar({ avatarUrl, displayName, size = 'md', style }: AvatarPro
           width: dims.box,
           height: dims.box,
           borderRadius: radius,
-          backgroundColor: colors.instrumentBg,
+          backgroundColor: showImage ? colors.surface : colors.instrumentBg,
           borderColor: colors.accent,
         },
         style,
@@ -48,9 +52,10 @@ export function Avatar({ avatarUrl, displayName, size = 'md', style }: AvatarPro
     >
       {showImage ? (
         <Image
-          source={{ uri: avatarUrl! }}
+          source={{ uri: optimizedUrl! }}
           style={{ width: dims.box - 2, height: dims.box - 2, borderRadius: radius }}
           resizeMode="cover"
+          fadeDuration={150}
           onError={() => setImageFailed(true)}
         />
       ) : (
