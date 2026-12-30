@@ -1,12 +1,14 @@
 import type { AuthUserDto, LoginRequest, RegisterRequest } from '@hueso/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { authApi, setOnSessionExpiredHandler } from './api-client';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { ApiClientError, authApi, setOnSessionExpiredHandler } from './api-client';
 import { clearTokens, loadTokens, saveTokens } from './storage';
 
 interface AuthContextValue {
   user: AuthUserDto | null;
   isHydrating: boolean;
+  bootstrapError: string | null;
+  retryBootstrap: () => Promise<void>;
   signIn: (input: LoginRequest) => Promise<void>;
   signUp: (input: RegisterRequest) => Promise<void>;
   signOut: () => Promise<void>;
@@ -19,9 +21,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUserDto | null>(null);
   const [isHydrating, setIsHydrating] = useState(true);
+  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleForcedExpiry = useCallback(() => {
     setUser(null);
+    setBootstrapError(null);
     queryClient.clear();
   }, [queryClient]);
 
@@ -30,35 +42,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => setOnSessionExpiredHandler(null);
   }, [handleForcedExpiry]);
 
-  useEffect(() => {
-    let active = true;
-    const bootstrapSession = async () => {
-      try {
-        const tokens = await loadTokens();
-        if (!tokens) {
-          return;
-        }
-        const me = await authApi.me();
-        if (active) {
-          setUser(me);
-        }
-      } catch {
-        await clearTokens();
-        if (active) {
-          setUser(null);
-        }
-      } finally {
-        if (active) {
-          setIsHydrating(false);
-        }
-      }
-    };
+  const bootstrapSession = useCallback(async () => {
+    if (mountedRef.current) {
+      setIsHydrating(true);
+      setBootstrapError(null);
+    }
 
-    void bootstrapSession();
-    return () => {
-      active = false;
-    };
+    try {
+      const tokens = await loadTokens();
+      if (!tokens) {
+        return;
+      }
+      const me = await authApi.me();
+      if (mountedRef.current) {
+        setUser(me);
+        setBootstrapError(null);
+      }
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        await clearTokens();
+        if (mountedRef.current) {
+          setUser(null);
+          setBootstrapError(null);
+        }
+        return;
+      }
+
+      if (mountedRef.current) {
+        setBootstrapError(
+          err instanceof ApiClientError
+            ? err.message
+            : 'No pudimos conectar con el servidor de Hueso. Verifica tu red e intenta de nuevo.',
+        );
+      }
+    } finally {
+      if (mountedRef.current) {
+        setIsHydrating(false);
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    void bootstrapSession();
+  }, [bootstrapSession]);
 
   const signIn = useCallback(async (input: LoginRequest) => {
     const session = await authApi.login(input);
@@ -66,6 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
     });
+    setBootstrapError(null);
     setUser(session.user);
   }, []);
 
@@ -75,6 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
     });
+    setBootstrapError(null);
     setUser(session.user);
   }, []);
 
@@ -89,6 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       await clearTokens();
       setUser(null);
+      setBootstrapError(null);
       queryClient.clear();
     }
   }, [queryClient]);
@@ -107,6 +136,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         isHydrating,
+        bootstrapError,
+        retryBootstrap: bootstrapSession,
         signIn,
         signUp,
         signOut,

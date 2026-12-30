@@ -83,8 +83,28 @@ export class ApiClientError extends Error {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 35_000;
+
 let sessionExpiredHandler: (() => void) | null = null;
 let refreshInFlight: Promise<string | null> | null = null;
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === 'AbortError';
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function setOnSessionExpiredHandler(handler: (() => void) | null): void {
   sessionExpiredHandler = handler;
@@ -104,7 +124,7 @@ async function refreshAccessTokenSingleFlight(): Promise<string | null> {
     }
 
     try {
-      const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/refresh`, {
+      const response = await fetchWithTimeout(`${getApiBaseUrl()}/api/v1/auth/refresh`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -113,8 +133,10 @@ async function refreshAccessTokenSingleFlight(): Promise<string | null> {
       });
 
       if (!response.ok) {
-        await clearTokens();
-        sessionExpiredHandler?.();
+        if (response.status === 401 || response.status === 400) {
+          await clearTokens();
+          sessionExpiredHandler?.();
+        }
         return null;
       }
 
@@ -194,17 +216,18 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     }
 
     try {
-      return await fetch(`${getApiBaseUrl()}${path}`, {
+      return await fetchWithTimeout(`${getApiBaseUrl()}${path}`, {
         method,
         headers,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       });
-    } catch {
+    } catch (err) {
       throw new ApiClientError({
         status: 0,
         code: ERROR_CODES.INTERNAL_SERVER_ERROR,
-        message:
-          'Sin conexión con el servidor de Hueso. Verifica tu red o que la API esté encendida.',
+        message: isAbortError(err)
+          ? 'El servidor tardó demasiado en responder. Puede estar despertando; intenta de nuevo.'
+          : 'Sin conexión con el servidor de Hueso. Verifica tu red o que la API esté encendida.',
       });
     }
   };
@@ -238,17 +261,18 @@ async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
     }
 
     try {
-      return await fetch(`${getApiBaseUrl()}${path}`, {
+      return await fetchWithTimeout(`${getApiBaseUrl()}${path}`, {
         method: 'POST',
         headers,
         body: formData,
       });
-    } catch {
+    } catch (err) {
       throw new ApiClientError({
         status: 0,
         code: ERROR_CODES.INTERNAL_SERVER_ERROR,
-        message:
-          'Sin conexión con el servidor de Hueso. Verifica tu red o que la API esté encendida.',
+        message: isAbortError(err)
+          ? 'El servidor tardó demasiado en responder. Puede estar despertando; intenta de nuevo.'
+          : 'Sin conexión con el servidor de Hueso. Verifica tu red o que la API esté encendida.',
       });
     }
   };

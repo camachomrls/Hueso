@@ -17,6 +17,7 @@ import type { PasswordHasher } from '../../domain/ports/password-hasher.port.js'
 import type { TokenService } from '../../domain/ports/token-service.port.js';
 
 const PASSWORD_RESET_TTL_MINUTES = 30;
+const PASSWORD_RESET_COOLDOWN_MS = 60_000;
 
 export class AuthService {
   constructor(
@@ -151,6 +152,13 @@ export class AuthService {
 
     const record = await this.authRepo.findUserWithProfileByEmail(email);
     if (!record || !record.isActive) {
+      return genericResponse;
+    }
+
+    const lastCreatedAt = await this.authRepo.findLatestPasswordResetTokenCreatedAt(
+      record.authUser.userId,
+    );
+    if (lastCreatedAt && Date.now() - lastCreatedAt.getTime() < PASSWORD_RESET_COOLDOWN_MS) {
       return genericResponse;
     }
 

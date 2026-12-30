@@ -8,14 +8,25 @@ import type {
   UploadMediaParams,
 } from '../../domain/ports/media-storage.port.js';
 
+export interface MediaStorageLogger {
+  warn: (obj: unknown, msg?: string) => void;
+  error: (obj: unknown, msg?: string) => void;
+}
+
 export interface CloudinaryConfig {
   cloudName: string;
   apiKey: string;
   apiSecret: string;
+  logger?: MediaStorageLogger;
 }
 
 interface CloudinaryUploadResponse {
   secure_url?: string;
+  error?: { message?: string };
+}
+
+interface CloudinaryDestroyResponse {
+  result?: string;
   error?: { message?: string };
 }
 
@@ -50,28 +61,78 @@ export class CloudinaryMediaStorage implements MediaStoragePort {
     return this.uploadImage('banner', params);
   }
 
+  public async deleteBanner(userId: string): Promise<void> {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const cfg = MEDIA_UPLOAD_CONFIG.banner;
+    const publicId = `${cfg.folder}/${cfg.prefix}_${userId}`;
+
+    const paramsToSign: Record<string, string> = {
+      invalidate: 'true',
+      public_id: publicId,
+      timestamp: String(timestamp),
+    };
+    const signature = this.signParams(paramsToSign);
+
+    const formData = new FormData();
+    formData.append('public_id', publicId);
+    formData.append('invalidate', 'true');
+    formData.append('timestamp', String(timestamp));
+    formData.append('api_key', this.config.apiKey);
+    formData.append('signature', signature);
+
+    const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(this.config.cloudName)}/image/destroy`;
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        let detail = '';
+        try {
+          const body = (await response.json()) as CloudinaryDestroyResponse;
+          detail = body.error?.message ?? '';
+        } catch {
+          // Ignore parse failure
+        }
+        this.config.logger?.warn(
+          { status: response.status, publicId, detail },
+          'Failed to destroy banner asset in Cloudinary (best-effort)',
+        );
+      }
+    } catch (err) {
+      this.config.logger?.warn(
+        { err, publicId },
+        'Network error destroying banner asset in Cloudinary (best-effort)',
+      );
+    }
+  }
+
+  private signParams(paramsToSign: Record<string, string>): string {
+    const sortedQuery = Object.keys(paramsToSign)
+      .sort()
+      .map((key) => `${key}=${paramsToSign[key]}`)
+      .join('&');
+
+    return createHash('sha1').update(`${sortedQuery}${this.config.apiSecret}`).digest('hex');
+  }
+
   private async uploadImage(kind: MediaKind, params: UploadMediaParams): Promise<{ url: string }> {
     const uploadCfg = MEDIA_UPLOAD_CONFIG[kind];
     const timestamp = Math.floor(Date.now() / 1000);
     const { folder, transformation } = uploadCfg;
-    const publicId = `${uploadCfg.prefix}_${params.userId}_${timestamp}`;
+    const publicId = `${uploadCfg.prefix}_${params.userId}`;
 
     const paramsToSign: Record<string, string> = {
       folder,
+      invalidate: 'true',
       overwrite: 'true',
       public_id: publicId,
       timestamp: String(timestamp),
       transformation,
     };
 
-    const sortedQuery = Object.keys(paramsToSign)
-      .sort()
-      .map((key) => `${key}=${paramsToSign[key]}`)
-      .join('&');
-
-    const signature = createHash('sha1')
-      .update(`${sortedQuery}${this.config.apiSecret}`)
-      .digest('hex');
+    const signature = this.signParams(paramsToSign);
 
     const formData = new FormData();
     const fileBlob = new Blob([new Uint8Array(params.buffer)], { type: params.mimeType });
@@ -82,6 +143,7 @@ export class CloudinaryMediaStorage implements MediaStoragePort {
     formData.append('folder', folder);
     formData.append('public_id', publicId);
     formData.append('overwrite', 'true');
+    formData.append('invalidate', 'true');
     formData.append('transformation', transformation);
 
     const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(this.config.cloudName)}/image/upload`;
@@ -98,17 +160,23 @@ export class CloudinaryMediaStorage implements MediaStoragePort {
       } catch {
         // Ignore parse failure
       }
+      this.config.logger?.error(
+        { status: response.status, kind, publicId, detail },
+        'Cloudinary image upload failed',
+      );
       throw new AppError({
         code: ERROR_CODES.INTERNAL_SERVER_ERROR,
         statusCode: 502,
-        message: detail
-          ? `No pudimos subir ${uploadCfg.label} a Cloudinary: ${detail}`
-          : `No pudimos subir ${uploadCfg.label}. Intenta nuevamente.`,
+        message: `No pudimos subir ${uploadCfg.label}. Intenta nuevamente.`,
       });
     }
 
     const payload = (await response.json()) as CloudinaryUploadResponse;
     if (!payload.secure_url) {
+      this.config.logger?.error(
+        { kind, publicId },
+        'Cloudinary upload response missing secure_url',
+      );
       throw new AppError({
         code: ERROR_CODES.INTERNAL_SERVER_ERROR,
         statusCode: 502,

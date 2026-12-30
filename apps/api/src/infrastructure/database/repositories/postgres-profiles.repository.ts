@@ -877,6 +877,7 @@ export class PostgresProfilesRepository implements ProfilesRepository {
         .select({ id: musicianProfiles.id })
         .from(musicianProfiles)
         .where(eq(musicianProfiles.userId, userId))
+        .for('update')
         .limit(1);
 
       if (!profile) {
@@ -972,6 +973,7 @@ export class PostgresProfilesRepository implements ProfilesRepository {
         .select({ id: musicianProfiles.id })
         .from(musicianProfiles)
         .where(eq(musicianProfiles.userId, userId))
+        .for('update')
         .limit(1);
 
       if (!profile) {

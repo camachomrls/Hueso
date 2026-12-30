@@ -33,14 +33,14 @@ export const createReviewRequestSchema = z
     if (data.sourceType === 'GIG') {
       if (!data.gigId || data.directRequestId) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['gigId'],
           message: 'Para reseñar un hueso debes enviar gigId sin directRequestId.',
         });
       }
     } else if (!data.directRequestId || data.gigId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['directRequestId'],
         message: 'Para reseñar una solicitud directa debes enviar directRequestId sin gigId.',
       });
@@ -48,7 +48,7 @@ export const createReviewRequestSchema = z
 
     if (new Set(data.tags).size !== data.tags.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['tags'],
         message: 'No puedes repetir etiquetas en la misma reseña.',
       });

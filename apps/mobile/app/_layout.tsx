@@ -11,6 +11,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -21,14 +22,28 @@ import { BrandWordmark } from '../src/components/layout/BrandWordmark';
 import { AuthProvider, useAuth } from '../src/lib/auth-context';
 import { sanitizeInternalRedirect } from '../src/lib/redirect';
 import { ThemeProvider, useTheme } from '../src/theme/theme-context';
-import { breakpoints, spacing, typography } from '../src/theme/tokens';
+import { breakpoints, radii, spacing, typography } from '../src/theme/tokens';
 
 function RootNavigator() {
-  const { user, isHydrating } = useAuth();
+  const { user, isHydrating, bootstrapError, retryBootstrap, signOut } = useAuth();
   const { colors, isDark } = useTheme();
   const { width } = useWindowDimensions();
   const segments = useSegments();
   const { redirect } = useGlobalSearchParams<{ redirect?: string }>();
+  const [isSlowBootstrap, setIsSlowBootstrap] = useState(false);
+
+  useEffect(() => {
+    if (!isHydrating) {
+      setIsSlowBootstrap(false);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setIsSlowBootstrap(true);
+    }, 4000);
+
+    return () => clearTimeout(timer);
+  }, [isHydrating]);
 
   const [fontsLoaded, fontError] = useFonts({
     PlusJakartaSans_600SemiBold: PlusJakartaSans600,
@@ -51,8 +66,46 @@ function RootNavigator() {
         <BrandWordmark size="lg" />
         <ActivityIndicator size="large" color={colors.accent} style={styles.spinner} />
         <Text style={[styles.splashSubtitle, { color: colors.textSecondary }]}>
-          Cargando tu sesión...
+          {isSlowBootstrap
+            ? 'Despertando el servidor de Hueso, esto puede tardar unos segundos...'
+            : 'Cargando tu sesión...'}
         </Text>
+      </View>
+    );
+  }
+
+  if (bootstrapError && !user && !isPublicMusicianProfile) {
+    return (
+      <View style={[styles.splash, styles.recoveryContainer, { backgroundColor: colors.bg }]}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <BrandWordmark size="lg" />
+        <Text style={[styles.recoveryTitle, { color: colors.textPrimary }]}>
+          No pudimos conectar con el servidor
+        </Text>
+        <Text style={[styles.recoveryMessage, { color: colors.textSecondary }]}>
+          {bootstrapError}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void retryBootstrap()}
+          style={({ pressed }) => [
+            styles.retryButton,
+            { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
+          ]}
+        >
+          <Text style={[styles.retryButtonText, { color: colors.accentText }]}>
+            Reintentar conexión
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void signOut()}
+          style={({ pressed }) => [styles.switchAccountButton, { opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Text style={[styles.switchAccountText, { color: colors.textSecondary }]}>
+            Iniciar sesión con otra cuenta
+          </Text>
+        </Pressable>
       </View>
     );
   }
@@ -137,5 +190,40 @@ const styles = StyleSheet.create({
   },
   splashSubtitle: {
     ...typography.caption,
+    textAlign: 'center',
+    paddingHorizontal: spacing.xl,
+  },
+  recoveryContainer: {
+    paddingHorizontal: spacing.xl,
+  },
+  recoveryTitle: {
+    ...typography.h2,
+    marginTop: spacing.md,
+    textAlign: 'center',
+  },
+  recoveryMessage: {
+    ...typography.body,
+    textAlign: 'center',
+    maxWidth: 420,
+    marginTop: spacing.xs,
+  },
+  retryButton: {
+    marginTop: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radii.md,
+    minWidth: 220,
+    alignItems: 'center',
+  },
+  retryButtonText: {
+    ...typography.bodySemiBold,
+  },
+  switchAccountButton: {
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  switchAccountText: {
+    ...typography.captionStrong,
   },
 });

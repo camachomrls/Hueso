@@ -78,6 +78,11 @@ export class ProfilesService {
 
   public async deleteBanner(userId: string): Promise<void> {
     await this.profilesRepo.updateBannerUrlByUserId(userId, null);
+    try {
+      await this.mediaStorage.deleteBanner(userId);
+    } catch {
+      // Best-effort cleanup of remote asset; DB pointer is already cleared.
+    }
   }
 
   public async getPublicProfile(profileId: string): Promise<PublicProfileDto> {

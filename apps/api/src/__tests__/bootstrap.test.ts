@@ -66,6 +66,91 @@ describe('API bootstrap', () => {
     await app.close();
   });
 
+  it('disables Swagger/OpenAPI and enables restrictive CSP in production', async () => {
+    const app = await buildApp({
+      env: loadEnv({
+        NODE_ENV: 'production',
+        JWT_ACCESS_SECRET: 'super-strong-production-secret-key-at-least-32-chars',
+        CORS_ORIGIN: 'https://hueso-mx.netlify.app',
+      }),
+      checkDbHealth: async () => true,
+    });
+
+    const docsJsonRes = await app.inject({ method: 'GET', url: '/docs/json' });
+    expect(docsJsonRes.statusCode).toBe(404);
+
+    const docsUiRes = await app.inject({ method: 'GET', url: '/docs' });
+    expect(docsUiRes.statusCode).toBe(404);
+
+    const healthRes = await app.inject({ method: 'GET', url: '/health' });
+    expect(healthRes.statusCode).toBe(200);
+    expect(healthRes.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(healthRes.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+
+    await app.close();
+  });
+
+  it('rejects wildcard or empty CORS_ORIGIN in production env', () => {
+    const strongSecret = 'super-strong-production-secret-key-at-least-32-chars';
+
+    expect(() =>
+      loadEnv({
+        NODE_ENV: 'production',
+        JWT_ACCESS_SECRET: strongSecret,
+        CORS_ORIGIN: '*',
+      }),
+    ).toThrow(/CORS_ORIGIN/);
+
+    expect(() =>
+      loadEnv({
+        NODE_ENV: 'production',
+        JWT_ACCESS_SECRET: strongSecret,
+        CORS_ORIGIN: '   ',
+      }),
+    ).toThrow(/CORS_ORIGIN/);
+
+    expect(() =>
+      loadEnv({
+        NODE_ENV: 'production',
+        JWT_ACCESS_SECRET: strongSecret,
+        CORS_ORIGIN: 'https://hueso-mx.netlify.app',
+      }),
+    ).not.toThrow();
+  });
+
+  it('maps 415 unsupported media type and 413 oversized payload to clean errors', async () => {
+    const app = await buildApp({
+      env: loadEnv({ NODE_ENV: 'test' }),
+      checkDbHealth: async () => true,
+    });
+
+    app.post('/test-small', { bodyLimit: 32 }, async () => ({ ok: true }));
+
+    const res415 = await app.inject({
+      method: 'POST',
+      url: '/test-small',
+      headers: { 'content-type': 'application/xml' },
+      payload: '<hello/>',
+    });
+    expect(res415.statusCode).toBe(415);
+    expect(res415.json()).toMatchObject({
+      error: { code: ERROR_CODES.VALIDATION_ERROR },
+    });
+
+    const res413 = await app.inject({
+      method: 'POST',
+      url: '/test-small',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ data: 'x'.repeat(200) }),
+    });
+    expect(res413.statusCode).toBe(413);
+    expect(res413.json()).toMatchObject({
+      error: { code: ERROR_CODES.VALIDATION_ERROR },
+    });
+
+    await app.close();
+  });
+
   it('formats 404, Zod validation errors, and AppError into the standard Mexican Spanish envelope', async () => {
     const app = await buildApp({
       env: loadEnv({ NODE_ENV: 'test' }),

@@ -26,6 +26,9 @@ export async function registerDirectRequestsRoutes(
   typedApp.post(
     '/api/v1/direct-requests',
     {
+      config: {
+        rateLimit: { max: 15, timeWindow: '1 minute' },
+      },
       preHandler: requireAuth,
       schema: {
         tags: ['Direct Requests'],

@@ -243,6 +243,25 @@ describe('Phase 6: Enriched Profiles, Avatar Upload, Directory & Handoff (Postgr
     expect(publicRes.statusCode).toBe(200);
     expect(publicRes.json().avatarUrl).toBe(jpegUrl);
 
+    // Spoofed JPEG (plain text labeled image/jpeg with .jpg extension) rejected by magic bytes
+    const spoofedAvatarPayload = buildMultipartPayload({
+      fieldName: 'avatar',
+      filename: 'fake.jpg',
+      contentType: 'image/jpeg',
+      content: Buffer.from('not a real jpeg image', 'utf8'),
+    });
+    const spoofedAvatarRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/profiles/me/avatar',
+      headers: {
+        authorization: `Bearer ${user.accessToken}`,
+        ...spoofedAvatarPayload.headers,
+      },
+      payload: spoofedAvatarPayload.payload,
+    });
+    expect(spoofedAvatarRes.statusCode).toBe(400);
+    expect(spoofedAvatarRes.json().error.code).toBe(ERROR_CODES.VALIDATION_ERROR);
+
     // Invalid MIME rejected with 400
     const badMimePayload = buildMultipartPayload({
       filename: 'nota.txt',
@@ -349,7 +368,7 @@ describe('Phase 6: Enriched Profiles, Avatar Upload, Directory & Handoff (Postgr
       fieldName: 'banner',
       filename: 'escenario.jpg',
       contentType: 'image/jpeg',
-      content: Buffer.alloc(MAX_AVATAR_BYTES + 256 * 1024, 0xff),
+      content: Buffer.concat([VALID_JPEG_BYTES, Buffer.alloc(MAX_AVATAR_BYTES + 256 * 1024, 0x00)]),
     });
     const midSizedRes = await app.inject({
       method: 'POST',
@@ -386,6 +405,25 @@ describe('Phase 6: Enriched Profiles, Avatar Upload, Directory & Handoff (Postgr
     expect(publicJson.planTier).toBeUndefined();
     expect(JSON.stringify(publicJson)).not.toContain('9615003344');
     expect(JSON.stringify(publicJson)).not.toContain('banner.p6@hueso.mx');
+
+    // Spoofed JPEG (plain text labeled image/jpeg with .jpg extension) rejected by magic bytes
+    const spoofedPayload = buildMultipartPayload({
+      fieldName: 'banner',
+      filename: 'fake.jpg',
+      contentType: 'image/jpeg',
+      content: Buffer.from('not a real jpeg image', 'utf8'),
+    });
+    const spoofedRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/profiles/me/banner',
+      headers: {
+        authorization: `Bearer ${user.accessToken}`,
+        ...spoofedPayload.headers,
+      },
+      payload: spoofedPayload.payload,
+    });
+    expect(spoofedRes.statusCode).toBe(400);
+    expect(spoofedRes.json().error.code).toBe(ERROR_CODES.VALIDATION_ERROR);
 
     // Invalid MIME rejected with 400
     const badMimePayload = buildMultipartPayload({

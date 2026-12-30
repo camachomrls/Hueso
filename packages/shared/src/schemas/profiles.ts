@@ -68,7 +68,7 @@ export const updateMyProfileRequestSchema = z
     const instrumentIds = data.instruments.map((item) => item.instrumentId);
     if (new Set(instrumentIds).size !== instrumentIds.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['instruments'],
         message: 'No puedes repetir el mismo instrumento en tu perfil',
       });
@@ -78,7 +78,7 @@ export const updateMyProfileRequestSchema = z
       const primaryCount = data.instruments.filter((item) => item.isPrimary).length;
       if (primaryCount !== 1) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['instruments'],
           message: 'Debes marcar exactamente un instrumento como principal',
         });
@@ -87,7 +87,7 @@ export const updateMyProfileRequestSchema = z
 
     if (new Set(data.genreIds).size !== data.genreIds.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['genreIds'],
         message: 'No puedes repetir géneros musicales',
       });
@@ -137,7 +137,7 @@ export const patchMyProfileRequestSchema = z
       const instrumentIds = data.instruments.map((item) => item.instrumentId);
       if (new Set(instrumentIds).size !== instrumentIds.length) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: ['instruments'],
           message: 'No puedes repetir el mismo instrumento en tu perfil',
         });
@@ -147,7 +147,7 @@ export const patchMyProfileRequestSchema = z
         const primaryCount = data.instruments.filter((item) => item.isPrimary).length;
         if (primaryCount !== 1) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: 'custom',
             path: ['instruments'],
             message: 'Debes marcar exactamente un instrumento como principal',
           });
@@ -157,7 +157,7 @@ export const patchMyProfileRequestSchema = z
 
     if (data.genreIds && new Set(data.genreIds).size !== data.genreIds.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['genreIds'],
         message: 'No puedes repetir géneros musicales',
       });

@@ -53,6 +53,26 @@ export function registerErrorHandlers(
     return;
   }
 
+  if (fastifyStatus === 413) {
+    void reply.status(413).send({
+      error: {
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'El tamaño de la solicitud supera el límite permitido.',
+      },
+    });
+    return;
+  }
+
+  if (fastifyStatus === 415) {
+    void reply.status(415).send({
+      error: {
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'Tipo de contenido no soportado.',
+      },
+    });
+    return;
+  }
+
   if (fastifyStatus === 429) {
     void reply.status(429).send({
       error: {

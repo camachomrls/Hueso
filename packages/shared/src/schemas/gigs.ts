@@ -51,21 +51,21 @@ export const createGigRequestSchema = z
   .superRefine((data, ctx) => {
     if (new Set(data.instrumentIds).size !== data.instrumentIds.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['instrumentIds'],
         message: 'No puedes repetir instrumentos requeridos',
       });
     }
     if (new Set(data.genreIds).size !== data.genreIds.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['genreIds'],
         message: 'No puedes repetir géneros musicales',
       });
     }
     if (data.primaryInstrumentId && !data.instrumentIds.includes(data.primaryInstrumentId)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['primaryInstrumentId'],
         message: 'El instrumento principal debe estar en la lista de instrumentos requeridos',
       });
@@ -131,14 +131,14 @@ export const updateGigSchema = z
   .superRefine((data, ctx) => {
     if (data.instrumentIds && new Set(data.instrumentIds).size !== data.instrumentIds.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['instrumentIds'],
         message: 'No puedes repetir instrumentos requeridos',
       });
     }
     if (data.genreIds && new Set(data.genreIds).size !== data.genreIds.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['genreIds'],
         message: 'No puedes repetir géneros musicales',
       });
@@ -149,7 +149,7 @@ export const updateGigSchema = z
       !data.instrumentIds.includes(data.primaryInstrumentId)
     ) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['primaryInstrumentId'],
         message: 'El instrumento principal debe estar en la lista de instrumentos requeridos',
       });

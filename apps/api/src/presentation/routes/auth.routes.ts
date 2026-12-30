@@ -73,6 +73,9 @@ export async function registerAuthRoutes(
   typedApp.post(
     '/api/v1/auth/refresh',
     {
+      config: {
+        rateLimit: { max: 15, timeWindow: '1 minute' },
+      },
       schema: {
         tags: ['Auth'],
         summary: 'Rotate refresh token and obtain a new access token',

@@ -20,4 +20,5 @@ export type UploadBannerParams = UploadMediaParams;
 export interface MediaStoragePort {
   uploadAvatar(params: UploadAvatarParams): Promise<{ url: string }>;
   uploadBanner(params: UploadBannerParams): Promise<{ url: string }>;
+  deleteBanner(userId: string): Promise<void>;
 }

@@ -241,4 +241,39 @@ describe('Auth & OpenAPI integration (PostgreSQL)', () => {
     });
     expect(newLoginRes.statusCode).toBe(200);
   });
+
+  it('enforces a 60-second cooldown per user on forgot-password without revealing account status', async () => {
+    await registerTestUser(app, {
+      email: 'cooldown@hueso.mx',
+      password: 'PasswordInicial123',
+      displayName: 'Cooldown Test',
+    });
+
+    const firstRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/forgot-password',
+      payload: { email: 'cooldown@hueso.mx' },
+    });
+    expect(firstRes.statusCode).toBe(200);
+    expect(sentEmails).toHaveLength(1);
+    const firstToken = sentEmails[0]!.token;
+
+    // Second immediate request returns the exact same generic 200 without sending a second email
+    const secondRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/forgot-password',
+      payload: { email: 'cooldown@hueso.mx' },
+    });
+    expect(secondRes.statusCode).toBe(200);
+    expect(secondRes.json()).toEqual(firstRes.json());
+    expect(sentEmails).toHaveLength(1);
+
+    // The first token remains valid
+    const resetRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/reset-password',
+      payload: { token: firstToken, newPassword: 'NuevaPasswordCooldown123' },
+    });
+    expect(resetRes.statusCode).toBe(200);
+  });
 });

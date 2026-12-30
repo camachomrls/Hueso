@@ -515,6 +515,14 @@ export class PostgresDirectRequestsRepository implements DirectRequestsRepositor
         });
       }
 
+      if (requestRow.status === 'ACCEPTED' && requestRow.startsAt.getTime() <= now.getTime()) {
+        throw new AppError({
+          code: ERROR_CODES.INVALID_STATUS_TRANSITION,
+          statusCode: 409,
+          message: 'No puedes cancelar una solicitud aceptada una vez iniciado el evento.',
+        });
+      }
+
       await tx
         .update(directRequests)
         .set({

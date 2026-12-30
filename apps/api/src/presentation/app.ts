@@ -79,8 +79,17 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
+  const isProd = options.env.NODE_ENV === 'production';
+
   await app.register(helmet, {
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: isProd
+      ? {
+          directives: {
+            defaultSrc: ["'none'"],
+            frameAncestors: ["'none'"],
+          },
+        }
+      : false,
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   });
 
@@ -121,31 +130,33 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     expiresIn: options.env.JWT_ACCESS_EXPIRES_IN,
   });
 
-  await app.register(swagger, {
-    openapi: {
-      openapi: '3.1.0',
-      info: {
-        title: 'Hueso API',
-        description:
-          'API REST para conectar músicos en México: suplencias urgentes ("huesos"), toquines y disponibilidad.',
-        version: '0.1.0',
-      },
-      components: {
-        securitySchemes: {
-          bearerAuth: {
-            type: 'http',
-            scheme: 'bearer',
-            bearerFormat: 'JWT',
+  if (!isProd) {
+    await app.register(swagger, {
+      openapi: {
+        openapi: '3.1.0',
+        info: {
+          title: 'Hueso API',
+          description:
+            'API REST para conectar músicos en México: suplencias urgentes ("huesos"), toquines y disponibilidad.',
+          version: '0.1.0',
+        },
+        components: {
+          securitySchemes: {
+            bearerAuth: {
+              type: 'http',
+              scheme: 'bearer',
+              bearerFormat: 'JWT',
+            },
           },
         },
       },
-    },
-    transform: jsonSchemaTransform,
-  });
+      transform: jsonSchemaTransform,
+    });
 
-  await app.register(swaggerUi, {
-    routePrefix: '/docs',
-  });
+    await app.register(swaggerUi, {
+      routePrefix: '/docs',
+    });
+  }
 
   app.setNotFoundHandler((_request, reply) => {
     void reply.status(404).send({
@@ -208,6 +219,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
             cloudName: options.env.CLOUDINARY_CLOUD_NAME!,
             apiKey: options.env.CLOUDINARY_API_KEY!,
             apiSecret: options.env.CLOUDINARY_API_SECRET!,
+            logger: app.log,
           })
         : new LocalDevMediaStorage({
             uploadsRootDir,

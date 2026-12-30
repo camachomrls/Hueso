@@ -48,6 +48,7 @@ export interface AuthRepository {
   createRefreshToken(params: CreateRefreshTokenParams): Promise<void>;
   rotateRefreshToken(params: RotateRefreshTokenParams): Promise<AuthUserDto>;
   revokeRefreshTokenForUser(userId: string, tokenHash: string): Promise<void>;
+  findLatestPasswordResetTokenCreatedAt(userId: string): Promise<Date | null>;
   replacePasswordResetToken(params: ReplacePasswordResetTokenParams): Promise<void>;
   consumePasswordResetTokenAndUpdatePassword(
     params: ConsumePasswordResetTokenParams,

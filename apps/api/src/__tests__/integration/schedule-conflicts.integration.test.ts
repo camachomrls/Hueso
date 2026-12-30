@@ -171,4 +171,105 @@ describe('Schedule Conflicts, Overnight Canonicalization & Back-to-Back Gigs (Po
     expect(acceptBackToBack.statusCode).toBe(200);
     expect(acceptBackToBack.json().status).toBe('ACCEPTED');
   });
+
+  it('serializes concurrent manual blocks and concurrent accept vs withdraw cleanly', async () => {
+    const bootstrap = (
+      await app.inject({ method: 'GET', url: '/api/v1/catalogs/bootstrap' })
+    ).json();
+    const tuxtla = bootstrap.municipalities.find(
+      (m: { slug: string }) => m.slug === 'tuxtla-gutierrez',
+    );
+    const marimba = bootstrap.instruments.find((i: { slug: string }) => i.slug === 'marimba');
+    const cumbia = bootstrap.genres.find((g: { slug: string }) => g.slug === 'cumbia');
+
+    const organizer = await registerTestUser(app, {
+      email: 'race-org@hueso.mx',
+      displayName: 'Org Race',
+      whatsappPhone: '9617779900',
+      municipalityId: tuxtla.id,
+    });
+    const musician = await registerTestUser(app, {
+      email: 'race-mus@hueso.mx',
+      displayName: 'Mus Race',
+      whatsappPhone: '9618889900',
+      municipalityId: tuxtla.id,
+    });
+
+    // 1. Two concurrent overlapping manual blocks -> exactly one 201 and one 409.
+    const [blockA, blockB] = await Promise.all([
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/profiles/me/availability/blocked',
+        headers: { authorization: `Bearer ${musician.accessToken}` },
+        payload: {
+          startsAt: '2027-06-15T18:00:00-06:00',
+          endsAt: '2027-06-15T22:00:00-06:00',
+          reason: 'Bloqueo A',
+        },
+      }),
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/profiles/me/availability/blocked',
+        headers: { authorization: `Bearer ${musician.accessToken}` },
+        payload: {
+          startsAt: '2027-06-15T20:00:00-06:00',
+          endsAt: '2027-06-15T23:00:00-06:00',
+          reason: 'Bloqueo B',
+        },
+      }),
+    ]);
+
+    const blockStatuses = [blockA.statusCode, blockB.statusCode].sort((a, b) => a - b);
+    expect(blockStatuses).toEqual([201, 409]);
+
+    // 2. Concurrent ACCEPT vs WITHDRAW on the same pending application -> exactly one 200 and one 409.
+    const gig = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/v1/gigs',
+        headers: { authorization: `Bearer ${organizer.accessToken}` },
+        payload: {
+          title: 'Carrera accept vs withdraw',
+          municipalityId: tuxtla.id,
+          eventDate: '2027-07-20',
+          startTime: '19:00',
+          endTime: '23:00',
+          estimatedPayMxn: 2400,
+          dressCode: 'CASUAL',
+          slotsNeeded: 1,
+          instrumentIds: [marimba.id],
+          genreIds: [cumbia.id],
+        },
+      })
+    ).json();
+
+    const application = (
+      await app.inject({
+        method: 'POST',
+        url: `/api/v1/gigs/${gig.id}/applications`,
+        headers: { authorization: `Bearer ${musician.accessToken}` },
+        payload: {},
+      })
+    ).json();
+
+    const [acceptRes, withdrawRes] = await Promise.all([
+      app.inject({
+        method: 'PATCH',
+        url: `/api/v1/applications/${application.id}/decision`,
+        headers: { authorization: `Bearer ${organizer.accessToken}` },
+        payload: { decision: 'ACCEPT' },
+      }),
+      app.inject({
+        method: 'PATCH',
+        url: `/api/v1/applications/${application.id}/withdraw`,
+        headers: { authorization: `Bearer ${musician.accessToken}` },
+      }),
+    ]);
+
+    const raceStatuses = [acceptRes.statusCode, withdrawRes.statusCode].sort((a, b) => a - b);
+    expect(raceStatuses).toEqual([200, 409]);
+
+    const loser = acceptRes.statusCode === 409 ? acceptRes : withdrawRes;
+    expect(loser.json().error.code).toBe(ERROR_CODES.INVALID_STATUS_TRANSITION);
+  });
 });

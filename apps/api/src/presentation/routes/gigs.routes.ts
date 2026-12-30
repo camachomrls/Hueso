@@ -70,6 +70,9 @@ export async function registerGigsRoutes(
   typedApp.post(
     '/api/v1/gigs',
     {
+      config: {
+        rateLimit: { max: 15, timeWindow: '1 minute' },
+      },
       preHandler: requireAuth,
       schema: {
         tags: ['Gigs'],

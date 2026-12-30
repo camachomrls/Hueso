@@ -40,6 +40,10 @@ export class LocalDevMediaStorage implements MediaStoragePort {
     return this.saveImage('banners', params);
   }
 
+  public async deleteBanner(_userId: string): Promise<void> {
+    // Local dev uploads use randomized filenames; nothing to destroy remotely.
+  }
+
   private async saveImage(
     subfolder: 'avatars' | 'banners',
     params: UploadMediaParams,

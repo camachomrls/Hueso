@@ -35,6 +35,25 @@ function isAllowedMediaMimeType(mimeType: string): mimeType is AllowedMediaMimeT
   return (ALLOWED_MEDIA_MIME_TYPES as readonly string[]).includes(mimeType);
 }
 
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
+
+export function detectImageMimeFromMagicBytes(buffer: Buffer): AllowedMediaMimeType | null {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (buffer.length >= 8 && PNG_SIGNATURE.every((byte, idx) => buffer[idx] === byte)) {
+    return 'image/png';
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
 async function readMultipartImage(
   request: FastifyRequest,
   limits: { maxBytes: number; maxSizeLabel: string },
@@ -96,7 +115,16 @@ async function readMultipartImage(
     });
   }
 
-  return { buffer, mimeType: file.mimetype };
+  const detectedMime = detectImageMimeFromMagicBytes(buffer);
+  if (!detectedMime) {
+    throw new AppError({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      statusCode: 400,
+      message: 'El archivo no corresponde a una imagen válida (JPG, PNG o WebP).',
+    });
+  }
+
+  return { buffer, mimeType: detectedMime };
 }
 
 export async function registerProfilesRoutes(
@@ -171,6 +199,9 @@ export async function registerProfilesRoutes(
   typedApp.post(
     '/api/v1/profiles/me/avatar',
     {
+      config: {
+        rateLimit: { max: 5, timeWindow: '1 minute' },
+      },
       preHandler: requireAuth,
       schema: {
         tags: ['Profiles'],
@@ -205,6 +236,9 @@ export async function registerProfilesRoutes(
   typedApp.post(
     '/api/v1/profiles/me/banner',
     {
+      config: {
+        rateLimit: { max: 5, timeWindow: '1 minute' },
+      },
       preHandler: requireAuth,
       schema: {
         tags: ['Profiles'],

@@ -1,4 +1,5 @@
 import { ERROR_CODES } from '@hueso/shared';
+import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseHandle } from '../../infrastructure/database/client.js';
@@ -617,5 +618,70 @@ describe('Phase 7: Availability Calendar, Direct 1-on-1 Requests & Cross-Feature
     });
     expect(conflictAcceptDirect.statusCode).toBe(409);
     expect(conflictAcceptDirect.json().error.code).toBe(ERROR_CODES.SCHEDULE_CONFLICT);
+  });
+
+  it('prevents retroactive cancellation of an ACCEPTED direct request once started', async () => {
+    const bootstrap = (
+      await app.inject({ method: 'GET', url: '/api/v1/catalogs/bootstrap' })
+    ).json();
+    const tuxtla = bootstrap.municipalities.find(
+      (m: { slug: string }) => m.slug === 'tuxtla-gutierrez',
+    );
+    const sax = bootstrap.instruments.find((i: { slug: string }) => i.slug === 'saxofon');
+
+    const requester = await registerTestUser(app, {
+      email: 'retro-req@hueso.mx',
+      displayName: 'Org Retro',
+      whatsappPhone: '9617005566',
+      municipalityId: tuxtla.id,
+    });
+    const musician = await registerTestUser(app, {
+      email: 'retro-mus@hueso.mx',
+      displayName: 'Músico Retro',
+      whatsappPhone: '9617007788',
+      municipalityId: tuxtla.id,
+    });
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/direct-requests',
+      headers: { authorization: `Bearer ${requester.accessToken}` },
+      payload: {
+        musicianId: musician.user.userId,
+        title: 'Evento ya iniciado',
+        municipalityId: tuxtla.id,
+        instrumentId: sax.id,
+        eventDate: addDaysIso(10),
+        startTime: '20:00',
+        endTime: '23:00',
+        offeredPayMxn: 2800,
+        dressCode: 'FORMAL',
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const requestId = createRes.json().id as string;
+
+    const acceptRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/direct-requests/${requestId}/accept`,
+      headers: { authorization: `Bearer ${musician.accessToken}` },
+    });
+    expect(acceptRes.statusCode).toBe(200);
+
+    // Move event start into the past to simulate an already-started event.
+    await dbHandle.db.execute(
+      sql`UPDATE direct_requests SET starts_at = now() - interval '1 hour', ends_at = now() + interval '2 hours' WHERE id = ${requestId}`,
+    );
+
+    const cancelRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/direct-requests/${requestId}/cancel`,
+      headers: { authorization: `Bearer ${requester.accessToken}` },
+    });
+    expect(cancelRes.statusCode).toBe(409);
+    expect(cancelRes.json().error.code).toBe(ERROR_CODES.INVALID_STATUS_TRANSITION);
+    expect(cancelRes.json().error.message).toBe(
+      'No puedes cancelar una solicitud aceptada una vez iniciado el evento.',
+    );
   });
 });

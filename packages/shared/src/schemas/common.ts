@@ -68,7 +68,7 @@ export const paginationMetaSchema = z.object({
 });
 export type PaginationMeta = z.infer<typeof paginationMetaSchema>;
 
-export function createPaginatedResponseSchema<T extends z.ZodTypeAny>(itemSchema: T) {
+export function createPaginatedResponseSchema<T extends z.ZodType>(itemSchema: T) {
   return z.object({
     data: z.array(itemSchema),
     pagination: paginationMetaSchema,

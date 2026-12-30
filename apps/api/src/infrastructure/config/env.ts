@@ -50,10 +50,24 @@ const envSchema = z
         env.JWT_ACCESS_SECRET.length < 32)
     ) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['JWT_ACCESS_SECRET'],
         message: 'JWT_ACCESS_SECRET must be a strong secret (>= 32 chars) in production.',
       });
+    }
+
+    if (env.NODE_ENV === 'production') {
+      const origins = env.CORS_ORIGIN.split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean);
+      if (origins.length === 0 || origins.includes('*')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CORS_ORIGIN'],
+          message:
+            'CORS_ORIGIN must list explicit allowed origins (no empty or "*") in production.',
+        });
+      }
     }
   });
 

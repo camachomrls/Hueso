@@ -30,7 +30,11 @@ export async function registerAuthPlugin(
   await app.register(fastifyJwt, {
     secret: params.secret,
     sign: {
+      algorithm: 'HS256',
       expiresIn: params.expiresIn,
+    },
+    verify: {
+      algorithms: ['HS256'],
     },
   });
 }

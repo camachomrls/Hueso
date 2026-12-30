@@ -434,13 +434,14 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
   }): Promise<OrganizerApplicationDto> {
     const gigId = await this.db.transaction(async (tx) => {
       const now = new Date();
-      const [app] = await tx
-        .select()
+      // Deterministic lock ordering: gigs -> gig_applications -> musician_profiles.
+      const [appRef] = await tx
+        .select({ gigId: gigApplications.gigId })
         .from(gigApplications)
         .where(eq(gigApplications.id, params.applicationId))
         .limit(1);
 
-      if (!app) {
+      if (!appRef) {
         throw new AppError({
           code: ERROR_CODES.NOT_FOUND,
           statusCode: 404,
@@ -451,7 +452,7 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
       const [gig] = await tx
         .select()
         .from(gigs)
-        .where(eq(gigs.id, app.gigId))
+        .where(eq(gigs.id, appRef.gigId))
         .for('update')
         .limit(1);
 
@@ -460,6 +461,21 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
           code: ERROR_CODES.NOT_FOUND,
           statusCode: 404,
           message: 'El hueso asociado no existe.',
+        });
+      }
+
+      const [app] = await tx
+        .select()
+        .from(gigApplications)
+        .where(eq(gigApplications.id, params.applicationId))
+        .for('update')
+        .limit(1);
+
+      if (!app) {
+        throw new AppError({
+          code: ERROR_CODES.NOT_FOUND,
+          statusCode: 404,
+          message: 'La postulación no existe.',
         });
       }
 
@@ -611,10 +627,33 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
     applicantUserId: string;
   }): Promise<MyApplicationDto> {
     await this.db.transaction(async (tx) => {
+      // Deterministic lock ordering: gigs -> gig_applications.
+      const [appRef] = await tx
+        .select({ gigId: gigApplications.gigId })
+        .from(gigApplications)
+        .where(eq(gigApplications.id, params.applicationId))
+        .limit(1);
+
+      if (!appRef) {
+        throw new AppError({
+          code: ERROR_CODES.NOT_FOUND,
+          statusCode: 404,
+          message: 'La postulación no existe.',
+        });
+      }
+
+      await tx
+        .select({ id: gigs.id })
+        .from(gigs)
+        .where(eq(gigs.id, appRef.gigId))
+        .for('update')
+        .limit(1);
+
       const [app] = await tx
         .select()
         .from(gigApplications)
         .where(eq(gigApplications.id, params.applicationId))
+        .for('update')
         .limit(1);
 
       if (!app) {
@@ -665,13 +704,14 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
   }): Promise<OrganizerApplicationDto> {
     const gigId = await this.db.transaction(async (tx) => {
       const now = new Date();
-      const [app] = await tx
-        .select()
+      // Deterministic lock ordering: gigs -> gig_applications -> musician_profiles.
+      const [appRef] = await tx
+        .select({ gigId: gigApplications.gigId })
         .from(gigApplications)
         .where(eq(gigApplications.id, params.applicationId))
         .limit(1);
 
-      if (!app) {
+      if (!appRef) {
         throw new AppError({
           code: ERROR_CODES.NOT_FOUND,
           statusCode: 404,
@@ -682,7 +722,7 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
       const [gig] = await tx
         .select()
         .from(gigs)
-        .where(eq(gigs.id, app.gigId))
+        .where(eq(gigs.id, appRef.gigId))
         .for('update')
         .limit(1);
 
@@ -691,6 +731,21 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
           code: ERROR_CODES.NOT_FOUND,
           statusCode: 404,
           message: 'El hueso asociado no existe.',
+        });
+      }
+
+      const [app] = await tx
+        .select()
+        .from(gigApplications)
+        .where(eq(gigApplications.id, params.applicationId))
+        .for('update')
+        .limit(1);
+
+      if (!app) {
+        throw new AppError({
+          code: ERROR_CODES.NOT_FOUND,
+          statusCode: 404,
+          message: 'La postulación no existe.',
         });
       }
 
@@ -722,6 +777,7 @@ export class PostgresApplicationsRepository implements ApplicationsRepository {
         .select({ id: musicianProfiles.id })
         .from(musicianProfiles)
         .where(eq(musicianProfiles.userId, app.applicantUserId))
+        .for('update')
         .limit(1);
 
       await tx

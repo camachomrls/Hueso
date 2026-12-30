@@ -1,5 +1,5 @@
 import { ERROR_CODES, type AuthUserDto } from '@hueso/shared';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { AppError } from '../../../domain/errors/app-error.js';
 import type {
   AuthRepository,
@@ -289,6 +289,17 @@ export class PostgresAuthRepository implements AuthRepository {
           isNull(refreshTokens.revokedAt),
         ),
       );
+  }
+
+  public async findLatestPasswordResetTokenCreatedAt(userId: string): Promise<Date | null> {
+    const [latest] = await this.db
+      .select({ createdAt: passwordResetTokens.createdAt })
+      .from(passwordResetTokens)
+      .where(eq(passwordResetTokens.userId, userId))
+      .orderBy(desc(passwordResetTokens.createdAt))
+      .limit(1);
+
+    return latest?.createdAt ?? null;
   }
 
   public async replacePasswordResetToken(params: ReplacePasswordResetTokenParams): Promise<void> {
